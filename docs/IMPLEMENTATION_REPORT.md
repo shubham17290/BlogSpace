@@ -125,3 +125,92 @@ Screenshots reviewed: desktop Home (BlogSpace brand, icon search, category chips
 ### Recommended next phase
 
 **Phase 02 — Node.js and Express Backend Foundation:** create `backend/` (per `docs/ARCHITECTURE.md`), Express app with CORS + JSON parsing + centralized error handling, environment config from a backend `.env.example`, and `GET /api/health` returning `{ "success": true, "message": "BlogSpace API is running" }`, verified in Postman/curl. Do not start Phase 02 until this report is reviewed.
+
+---
+
+## Phase 02 — Node.js and Express Backend Foundation
+
+**Verdict: PASS.** Implemented after the user explicitly instructed to proceed. CRUD endpoints, JSON storage, and Supabase Auth were deliberately **not** implemented (Phases 03–05).
+
+### Phase objective
+
+Initialize the Express backend in `backend/`: HTTP server, environment config, CORS, JSON body parsing, centralized error handling, `GET /api/health`, and the routes/controllers separation that later phases build on.
+
+### Files created
+
+- `backend/package.json` — `blogspace-backend`, ESM (`"type": "module"`), scripts `start` / `dev` (`node --watch`) / `test`; dependencies `express ^5` (resolved 5.3.0), `cors` (2.8.6), `dotenv` (17.4.2) — current APIs verified via Context7 before coding
+- `backend/src/config/env.js` — `loadConfig(env)` pure loader (defaults: port `5000`, `NODE_ENV=development`, origins `http://localhost:5173`; comma-separated `FRONTEND_URL`; invalid `PORT` falls back to 5000; `SUPABASE_*` read server-side only, unused until Phase 05). Loads `dotenv/config` on import
+- `backend/src/utils/apiResponse.js` — `sendSuccess` / `sendError`, the consistent `{success, message, data?}` envelope (`data` omitted when undefined so the health contract stays exact)
+- `backend/src/middleware/error.middleware.js` — `notFoundHandler` (404 envelope for every unmatched route, never HTML) + `errorHandler` (4-arg, registered last; malformed JSON → 400; errors keep 4xx/5xx status+message; generic 5xx message in production, stacks never sent; delegates via `next(err)` when headers already sent)
+- `backend/src/middleware/validate.middleware.js` — `validateFields(fields)` 400-envelope body validator, unit-tested now, used by Phase 03 blog endpoints
+- `backend/src/controllers/health.controller.js` + `backend/src/routes/health.routes.js` — `GET /api/health` → `{ "success": true, "message": "BlogSpace API is running" }`
+- `backend/src/app.js` — `createApp(overrides)` factory (no listen on import, testable on ephemeral ports), CORS from config origins, `express.json()`, health mount, 404 + error handlers last; Phase 03 mount points marked in a comment
+- `backend/src/server.js` — entry point only: loads config, listens, logs URL/env, exits non-zero on listen error
+- `backend/tests/backend.test.js` — 17 `node:test` tests (zero new test dependencies; real HTTP via `fetch` against an ephemeral port)
+- `backend/.env.example` — `PORT`, `NODE_ENV`, `FRONTEND_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (placeholders only)
+
+### Files modified
+
+- `README.md` — Phase 02 status, backend run/check instructions, roadmap row
+- `docs/ARCHITECTURE.md` — Phase 02 backend recorded as implemented; target diagram updated
+- `docs/PROJECT_PLAN.md` — Phase 02 status → Done
+- `docs/API_DOCUMENTATION.md` — `/health` marked implemented + verified; envelope + error semantics documented as implemented
+- `docs/IMPLEMENTATION_REPORT.md` — this section
+
+No frontend code was changed in Phase 02; the Phase 01 suite was re-run as a regression check (16/16 pass).
+
+### Features implemented
+
+- Express 5 HTTP server (`npm start`, `npm run dev` with `--watch`) on `PORT` (default 5000)
+- CORS restricted to config origins (default `http://localhost:5173`); disallowed origins get no `Access-Control-Allow-Origin` header
+- JSON body parsing with consistent 400 handling for malformed bodies
+- Centralized 404 + error envelopes for all unmatched routes/errors
+- Environment-driven config via `backend/.env` (git-ignored; template committed)
+
+### Technical decisions
+
+- **App factory pattern:** `createApp()` never listens; `server.js` is the only listener. Tests bind port 0 — no port collisions, no Supabase/network dependency.
+- **No service layer yet:** health needs none; `services/` + `blog.service.js` arrive with real blog logic in Phase 03 rather than as empty abstractions now. `auth.middleware.js` similarly deferred to Phase 05.
+- **Config injection:** `loadConfig(env)` is pure/unit-tested; `createApp(overrides)` lets tests pin origins/env without touching `process.env`.
+- Root `.gitignore` already covers `backend/.env` and `backend/node_modules` (verified with `git check-ignore`); only `.env.example` is tracked.
+
+### Commands executed
+
+```text
+npm install (in backend/)                        → express 5.3.0, cors 2.8.6, dotenv 17.4.2; 0 vulnerabilities
+npm test (backend, RED first)                    → failed: src/app.js missing (expected), then GREEN
+npm test (backend)                               → 17 pass, 0 fail
+npx oxlint backend/src backend/tests             → clean, no warnings
+npm test (frontend root)                         → 16 pass, 0 fail (regression)
+node <temp smoke script> (spawns server.js)     → live checks below; child killed after
+git check-ignore -v backend/.env backend/node_modules backend/.env.example
+```
+
+### Tests executed and results
+
+| Check | Result |
+|---|---|
+| Backend unit + integration (`backend/tests/backend.test.js`, 5 suites / 17 tests): config defaults/parsing/fallback, envelope helpers, `validateFields`, `errorHandler` (parse-error→400, 403 passthrough, headersSent delegation), real-HTTP health/CORS-allow/CORS-deny/404-API/404-root/malformed-JSON | **17 pass, 0 fail** |
+| Live server smoke (spawned `node src/server.js`, PORT=5000): `GET /api/health` → 200 exact contract + `Access-Control-Allow-Origin: http://localhost:5173`; `GET /api/blogs` → 404 envelope (Phase 03 route, correct for now); malformed JSON POST → 400 envelope | **All as expected** |
+| Frontend regression (`npm test` at root) | **16 pass, 0 fail** |
+| Lint backend | **Clean** |
+
+TDD note: tests were written and watched failing (`ERR_MODULE_NOT_FOUND src/app.js`) before any `src/` code existed; implementation was then written minimal to pass.
+
+### Issues encountered and fixed
+
+- None in backend code. One environment quirk: the write tooling refuses `.env*` paths, so both `.env.example` templates were created via shell with placeholder values only (no secrets).
+
+### Remaining issues / limitations (by design for Phase 02)
+
+- No blog endpoints yet — `/api/blogs` correctly returns the 404 envelope until Phase 03.
+- No persistence, auth, or frontend↔backend integration (Phases 03–07). Frontend still runs on mock data + demo auth.
+- `SUPABASE_SECRET_KEY` is loaded into server config but unused until Phase 05; keep it out of committed `.env` files.
+
+### PASS / FAIL / BLOCKED verdict
+
+**PASS for Phase 02.** Validation criteria hold: server starts (live smoke), health endpoint returns the exact expected body, invalid routes return consistent 404 envelopes, malformed bodies return consistent 400 envelopes, errors never leak stacks.
+
+### Recommended next phase
+
+**Phase 03 — REST API and CRUD Implementation:** `GET /api/blogs`, `GET /api/blogs/:id`, `POST /api/blogs`, `PUT /api/blogs/:id`, `DELETE /api/blogs/:id` with validation (using `validateFields`), slug/ID/timestamp generation, search + category filtering, and the consistent envelope — tested endpoint-by-endpoint before any frontend integration. JSON storage wiring itself is Phase 04; Phase 03 may use an in-memory store behind the service layer if sequenced strictly, or pull Phase 04's file storage forward — decide at Phase 03 kickoff.

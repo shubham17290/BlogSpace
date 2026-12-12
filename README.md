@@ -2,23 +2,35 @@
 
 A full-stack blogging app built phase by phase: **React + Vite** frontend, **Node.js + Express** REST API with JSON-file storage, and **Supabase Auth** (JWT verified on the backend).
 
-> **Current status: Phase 00 + Phase 01 complete** — React frontend foundation with mock data and frontend-only CRUD. Backend, JSON storage, and Supabase Auth arrive in Phases 02–05. See `docs/IMPLEMENTATION_REPORT.md`.
+> **Current status: Phase 02 complete** — React frontend (mock data, frontend-only CRUD) plus the Express backend foundation (`GET /api/health`, CORS, consistent error envelopes). JSON storage, CRUD endpoints, and Supabase Auth arrive in Phases 03–05. See `docs/IMPLEMENTATION_REPORT.md`.
 
-## Run (Phase 01)
+## Run
+
+Frontend (repository root):
 
 ```bash
 npm install
-npm run dev
+npm run dev        # http://localhost:5173
 ```
 
-Open the URL Vite prints (usually http://localhost:5173). A dev server for this project may already be running.
+Backend (`backend/`):
+
+```bash
+cd backend
+npm install
+npm run dev        # http://localhost:5000 — GET /api/health
+# or: npm start
+```
+
+Copy `backend/.env.example` to `backend/.env` to override `PORT` / `FRONTEND_URL`. Never commit a real `.env`.
 
 ## Checks
 
 ```bash
-npm test         # unit tests for blog utilities + seed data shape (node:test, no extra deps)
-npm run lint     # oxlint
-npm run build    # production build
+npm test           # frontend: blog utilities + seed data shape (node:test, no extra deps)
+npm run lint       # oxlint (frontend root and backend/src both clean)
+npm run build      # frontend production build
+cd backend && npm test   # backend unit + HTTP integration tests (17 tests)
 ```
 
 ## Features (Phase 01)
@@ -82,14 +94,27 @@ src/
 └── index.css
 tests/
 └── blogUtils.test.js
+backend/
+├── src/
+│   ├── config/env.js            (PORT, NODE_ENV, FRONTEND_URL, Supabase placeholders)
+│   ├── controllers/health.controller.js
+│   ├── middleware/error.middleware.js   (404 + centralized errors, envelope)
+│   ├── middleware/validate.middleware.js
+│   ├── routes/health.routes.js  (GET /api/health)
+│   ├── utils/apiResponse.js     ({success, message, data} envelope)
+│   ├── app.js                   (createApp factory; routes mount here)
+│   └── server.js                (entry point; npm start / npm run dev)
+├── tests/backend.test.js        (17 node:test checks incl. real HTTP)
+├── .env.example
+└── package.json
 docs/
 ├── IMPLEMENTATION_REPORT.md
 ├── ARCHITECTURE.md
 ├── PROJECT_PLAN.md
-└── API_DOCUMENTATION.md   (endpoints arrive Phase 02–03)
+└── API_DOCUMENTATION.md   (health implemented Phase 02; CRUD arrives Phase 03)
 ```
 
-**Layout note:** the frontend lives at the repository root (it pre-existed this plan and was kept working per the implementation rules). The `backend/` folder is added in Phase 02.
+**Layout note:** the frontend lives at the repository root (it pre-existed this plan and was kept working per the implementation rules); the backend is the `backend/` folder added in Phase 02.
 
 ## Environment
 
@@ -101,7 +126,7 @@ Copy `.env.example` to `.env` when later phases need it. Real `.env` files are g
 |---|---|---|
 | 00 | Repo & environment setup | ✅ Done |
 | 01 | React frontend foundation (mock data) | ✅ Done |
-| 02 | Node.js + Express backend foundation | Next |
+| 02 | Node.js + Express backend foundation | ✅ Done |
 | 03 | REST API CRUD | Planned |
 | 04 | JSON file storage (`fs/promises`) | Planned |
 | 05 | Supabase authentication | Planned |

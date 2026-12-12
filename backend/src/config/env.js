@@ -1,0 +1,36 @@
+// Environment configuration for the BlogSpace API.
+// `dotenv/config` loads backend/.env (if present) into process.env before
+// loadConfig() runs. Tests pass an explicit env object instead.
+import 'dotenv/config';
+
+const DEFAULT_PORT = 5000;
+const DEFAULT_FRONTEND_ORIGINS = ['http://localhost:5173'];
+
+function parsePort(value) {
+  const port = Number.parseInt(value, 10);
+  return Number.isInteger(port) && port > 0 ? port : DEFAULT_PORT;
+}
+
+function parseOrigins(value) {
+  if (!value) return [...DEFAULT_FRONTEND_ORIGINS];
+  const origins = value
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  return origins.length ? origins : [...DEFAULT_FRONTEND_ORIGINS];
+}
+
+/**
+ * Pure config loader (injectable env for tests).
+ * SUPABASE_* values are read here on the server only; they are not used
+ * until Phase 05 and must never be exposed to the frontend.
+ */
+export function loadConfig(env = process.env) {
+  return {
+    port: parsePort(env.PORT),
+    nodeEnv: env.NODE_ENV?.trim() || 'development',
+    frontendOrigins: parseOrigins(env.FRONTEND_URL),
+    supabaseUrl: env.SUPABASE_URL?.trim() || '',
+    supabaseSecretKey: env.SUPABASE_SECRET_KEY?.trim() || '',
+  };
+}
