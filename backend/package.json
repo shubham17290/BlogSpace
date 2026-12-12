@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test tests/backend.test.js tests/blog.test.js tests/storage.test.js tests/auth.test.js tests/authorization.test.js"
+    "test": "node --test tests/backend.test.js tests/blog.test.js tests/storage.test.js tests/auth.test.js tests/authorization.test.js tests/qa-gaps.test.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

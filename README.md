@@ -30,7 +30,7 @@ Copy `backend/.env.example` to `backend/.env` to override `PORT` / `FRONTEND_URL
 npm test           # frontend: blog utilities + Supabase client mapping + API service (28 tests)
 npm run lint       # oxlint (frontend root and backend/src both clean)
 npm run build      # frontend production build
-cd backend && npm test   # backend unit + HTTP + storage + auth/authorization tests (70 tests)
+cd backend && npm test   # backend unit + HTTP + storage + auth/authorization + QA-gap tests (77 tests)
 ```
 
 ## Features (Phase 01)
@@ -118,6 +118,7 @@ backend/
 ├── tests/storage.test.js        (file storage, restart persistence, concurrency)
 ├── tests/auth.test.js           (token verification, requireAuth, /users/me)
 ├── tests/authorization.test.js  (protected mutations, ownership, author spoofing)
+├── tests/qa-gaps.test.js        (Phase 08 edge cases: empty bodies, bad types, combined filters)
 ├── data/data.json               ({ "blogs": [...] } — backend-only, never served to the frontend)
 ├── .env.example
 └── package.json
@@ -146,7 +147,7 @@ Copy `.env.example` to `.env` when later phases need it. Real `.env` files are g
 | 05 | Supabase authentication | ⚠️ Code + tests done; live signup blocked (email rate limit) |
 | 06 | Authorization & protected CRUD | ✅ Done (valid-token live check pending rate-limit unblock) |
 | 07 | Frontend ↔ backend integration | ✅ Done (in-browser authenticated CRUD pending confirmation click) |
-| 08 | Testing & QA | Planned (unit + browser checks already run per phase) |
+| 08 | Testing & QA | ✅ Done (confirmed-session live click-through pending email click) |
 | 09 | Deployment & documentation | Planned |
 
 **Storage limitation (from the spec):** JSON-file storage is for local learning. Many cloud hosts use ephemeral filesystems, so production deployment (Phase 09) needs persistent disk or a real database — a local `data.json` will not survive redeploys.

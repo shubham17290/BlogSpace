@@ -628,3 +628,67 @@ node <browser QA: spawn Vite 5174 --bypass-lock + backend with temp DATA_FILE_PA
 ### Recommended next phase
 
 **Phase 08 — Testing & Quality Assurance:** formalize the per-phase checks into a full regression pass (all suites green, lint/build, browser E2E of the spec's nine-step workflow once a confirmed session exists, responsive + accessibility spot-checks, concurrent-write and storage-persistence re-verification, ownership violations through the UI). In parallel: click the QA confirmation email (or adjust dashboard auth settings) to unblock live authenticated verification.
+
+---
+
+## Phase 08 — Testing and Quality Assurance
+
+**Verdict: PASS (automated + unauthenticated/live-surface browser QA); authenticated live E2E still pending the email-confirmation click.** No product bugs were found by the new gap tests or the browser matrix. The one outstanding evidence item is unchanged since Phase 05/07: the QA account's confirmation email has not been clicked (`Email not confirmed`, re-probed this phase), so a live confirmed-session click-through (login → create → view → edit → delete → logout in a browser) could not be executed. Every other spec §6 Phase 08 item is executed and passing below.
+
+### Phase objective
+
+Formal regression pass: all routes, forms/validation, loading/error states, responsive layouts, auth-state behaviour; backend CRUD edge cases (invalid bodies, missing ids, unauthorized, ownership, persistence, concurrent writes); the nine-step end-to-end workflow mapped step-by-step.
+
+### Files created
+
+- `backend/tests/qa-gaps.test.js` — 7 characterization tests for previously unpinned edge inputs (all passed immediately — existing behaviour was already correct, no fixes needed): POST with no body → 400 envelope (not a crash); non-array `tags` → 400; non-string `title` → 400; PUT invalid `tags` → 400 with blog unchanged; search+category AND semantics; PUT-after-DELETE → 404; unknown/empty query params tolerated
+
+### Files modified
+
+- `backend/package.json` — test script adds `qa-gaps.test.js` (77 backend tests total)
+- `docs/IMPLEMENTATION_REPORT.md` (this section), `docs/PROJECT_PLAN.md`, `README.md` — Phase 08 status/counts
+
+No product code changes were required by Phase 08 testing.
+
+### Spec workflow coverage (Phase 08 end-to-end list)
+
+| # | Workflow step | Evidence |
+|---|---|---|
+| 1 | Register a new account | ✅ Live (Phase 07): account created in Supabase; confirmation notice shown. Confirmation click pending (mailbox) |
+| 2 | Log in | ⚠️ Live attempt correctly surfaces `Email not confirmed` (re-probed this phase, `email_not_confirmed`); success path covered by AuthContext code + backend verifier tests |
+| 3 | Create a blog | ✅ Automated: backend authorization suite (201, author from token) + blogApi unit tests (Bearer, payload) |
+| 4 | View the blog | ✅ Live public reads (home/details/404 states) + automated GET tests |
+| 5 | Edit the blog | ✅ Automated (owner PUT 200, validation, slug regeneration) |
+| 6 | Delete the blog | ✅ Automated (owner DELETE, persistence, after-delete 404s) |
+| 7 | Log out | ⚠️ Code path present (`signOut` → AuthContext clears user); no live session existed to click through — pending step 2's confirmation |
+| 8 | Protected ops without authentication | ✅ Live: `/dashboard`, `/create`, `/edit/:id` all redirect to `/login`; backend 401s live-proven (Phase 06 smoke) |
+| 9 | Edit another user's blog | ✅ Automated: backend 403 (hijack doesn't land) + frontend owner guard (`isBlogOwner` unit-tested, Edit page blocks non-owners) |
+
+### Tests executed and results
+
+| Check | Result |
+|---|---|
+| New `qa-gaps.test.js` (7) | **7 pass** (characterization — no bugs found) |
+| Backend full suite | **77/77 pass** (70 prior + 7 gap) |
+| Frontend suite | **28/28 pass** (unchanged code) |
+| Lint (all trees) + frontend build | **Clean / pass** |
+| Browser E2E (fresh Vite 5174 + backend, temp data): home-from-API; unknown-blog details; login/signup render; `/dashboard`+`/create`+`/edit/:id` → login redirects; 404 page; signup validation messages (empty, invalid email, short password); login with QA account → `Email not confirmed` surfaced, still signed out; API-down → guidance error + Try again | **All steps pass** (console errors only from the intentional API-down step, the expected 400 login attempt, and the runner's initial pre-spawn navigation) |
+| Responsive (390×844): horizontal-overflow check + screenshot | **No overflow**; nav wraps, layout intact |
+| Accessibility spot-checks (login form DOM): every input label-associated, every button named, images carry `alt`, ≥1 `h1` | **All pass** |
+
+### Issues encountered and fixed
+
+- None in product code. (Harness notes from earlier phases — Vite command-lock, QA CORS origin — were handled inside the test scripts, not shipped code.)
+
+### Remaining issues / limitations
+
+- **Confirmed-session live E2E pending mailbox click** (Phase 05/07 blocker, unchanged): click the confirmation link for `blogspace.qa.1797075319553@gmail.com`, then login → create → edit → delete → logout can be re-run against the same scripts. Automated coverage for those paths is complete (authorization suite, blogApi tests, AuthContext wiring reviewed).
+- Bundle-size warning (supabase-js in main chunk >500kB) remains a Phase 09 optimization candidate; build passes.
+
+### PASS / FAIL / BLOCKED verdict
+
+**PASS for Phase 08 automated + unauthenticated-live scope; BLOCKED only for the confirmed-session live click-through**, which depends on the mailbox action above (documented in Phases 05 and 07). No defects were found in the shipped code by the new gap tests or the browser matrix.
+
+### Recommended next phase
+
+**Phase 09 — Deployment and Documentation:** production builds for both apps, production env planning (frontend publishable key + API URL; backend `PORT`/`FRONTEND_URL`/`DATA_FILE_PATH` on persistent storage), CORS + Supabase redirect/site URLs for the deployed origins, the documented JSON-storage limitation (ephemeral filesystems need persistent disk/a database), and final README/docs polish. First, click the QA confirmation email so Phase 08's last live item can be closed.
