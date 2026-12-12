@@ -2,7 +2,7 @@
 
 A full-stack blogging app built phase by phase: **React + Vite** frontend, **Node.js + Express** REST API with JSON-file storage, and **Supabase Auth** (JWT verified on the backend).
 
-> **Current status: Phase 07 complete** — full-stack integration: the React frontend talks to the Express API via `src/services/blogApi.js` (Bearer tokens, server errors, loading/success states), Supabase Auth (Phase 05; live signup now reaches Supabase — email confirmation pending click), protected owner-only mutations (Phase 06), and JSON persistence (Phase 04). Backend 70 tests + frontend 28 tests pass. In-browser authenticated CRUD verification awaits clicking the confirmation email from the QA signup — see `docs/IMPLEMENTATION_REPORT.md`.
+> **Current status: Phase 09 complete** — all phases implemented. **Frontend is live:** https://blogspace-rouge.vercel.app (Vercel). Backend is prepared for Render with persistent disk (`render.yaml` + `docs/DEPLOYMENT.md` — deploy steps there; until it's live the deployed frontend shows the API error/retry state by design). Backend 77 tests + frontend 28 tests pass. Remaining live item: click the QA confirmation email, then log in and create/edit/delete end-to-end in the browser. See `docs/IMPLEMENTATION_REPORT.md`.
 
 ## Run
 
@@ -24,13 +24,15 @@ npm run dev        # http://localhost:5000 — GET /api/health
 
 Copy `backend/.env.example` to `backend/.env` to override `PORT` / `FRONTEND_URL`. Never commit a real `.env`. The frontend needs **both** servers running (it loads stories from the API; with the backend down the home page shows a retry-able error state). Frontend env comes from `.env.local` (`VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` — see `.env.example`); restart Vite after changing env files.
 
+**Production:** frontend on Vercel (https://blogspace-rouge.vercel.app), backend on Render — full runbook in `docs/DEPLOYMENT.md`.
+
 ## Checks
 
 ```bash
 npm test           # frontend: blog utilities + Supabase client mapping + API service (28 tests)
 npm run lint       # oxlint (frontend root and backend/src both clean)
 npm run build      # frontend production build
-cd backend && npm test   # backend unit + HTTP + storage + auth/authorization + QA-gap tests (77 tests)
+cd backend && npm test   # backend: unit + HTTP + storage + auth/authorization + QA-gap/shutdown tests (79 tests, 1 Windows-skipped)
 ```
 
 ## Features (Phase 01)
@@ -148,6 +150,6 @@ Copy `.env.example` to `.env` when later phases need it. Real `.env` files are g
 | 06 | Authorization & protected CRUD | ✅ Done (valid-token live check pending rate-limit unblock) |
 | 07 | Frontend ↔ backend integration | ✅ Done (in-browser authenticated CRUD pending confirmation click) |
 | 08 | Testing & QA | ✅ Done (confirmed-session live click-through pending email click) |
-| 09 | Deployment & documentation | Planned |
+| 09 | Deployment & documentation | ✅ Frontend live on Vercel; backend blueprint+guide for Render (see `docs/DEPLOYMENT.md`) |
 
 **Storage limitation (from the spec):** JSON-file storage is for local learning. Many cloud hosts use ephemeral filesystems, so production deployment (Phase 09) needs persistent disk or a real database — a local `data.json` will not survive redeploys.

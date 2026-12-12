@@ -15,7 +15,7 @@ Source of truth: the master spec (`BLOGSPACE — Complete Full-Stack Blogging Ap
 | 06 | Authorization: owner-only edit/delete, 401/403 semantics | Ownership violations rejected by backend | ✅ Done (valid-token live check pending Phase 05 rate-limit unblock) |
 | 07 | Frontend ↔ backend integration | Mock data replaced by API; loading/error/success states | ✅ Done (live in-browser authenticated CRUD pending email-confirmation click) |
 | 08 | Testing & QA | Full workflow: register → login → CRUD → logout → unauthorized attempts | ✅ Done (77 backend + 28 frontend tests, browser matrix/responsive/a11y pass; confirmed-session live click-through pending email-confirmation click) |
-| 09 | Deployment & docs | Production builds, env vars, CORS, redirect URLs; JSON-storage limitation documented | Planned |
+| 09 | Deployment & docs | Production builds, env vars, CORS, redirect URLs; JSON-storage limitation documented | ✅ Frontend LIVE on Vercel (blogspace-rouge.vercel.app); backend prepared for Render (blueprint + guide) — deploy is a dashboard step |
 
 ## Non-negotiable rules carried into every phase
 

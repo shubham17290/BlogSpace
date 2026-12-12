@@ -692,3 +692,76 @@ No product code changes were required by Phase 08 testing.
 ### Recommended next phase
 
 **Phase 09 — Deployment and Documentation:** production builds for both apps, production env planning (frontend publishable key + API URL; backend `PORT`/`FRONTEND_URL`/`DATA_FILE_PATH` on persistent storage), CORS + Supabase redirect/site URLs for the deployed origins, the documented JSON-storage limitation (ephemeral filesystems need persistent disk/a database), and final README/docs polish. First, click the QA confirmation email so Phase 08's last live item can be closed.
+
+---
+
+## Phase 09 — Deployment and Documentation
+
+**Verdict: PASS for frontend deployment + backend preparation; backend deployment itself is the user's dashboard step (documented, blueprint committed).** The frontend is **live in production** (below); the backend guide targets Render with a persistent disk per the user's selection. The Phase 05/08 email-confirmation click is still the one outstanding live-auth item.
+
+### Phase objective
+
+Production builds, environment configuration, deploy the React frontend (Vercel — user-approved actual deploy), prepare the Express backend for Render with persistent storage, configure CORS/Supabase redirect expectations, verify production behaviour, and document the JSON-storage deployment limitation.
+
+### Files created
+
+- `vercel.json` — SPA rewrite (`/(.*)` → `/index.html`) only. Deliberately no top-level build/framework keys: Vercel CLI 62 auto-detects subfolder packages as “services” and rejects top-level build settings alongside them; Vite defaults (detected framework) own build/output. (The CLI also auto-added a bogus backend “service” on `link`; removed — project settings were corrected to framework `vite` via the Vercel MCP `update_project`.)
+- `.vercelignore` — excludes `backend/`, `node_modules`, `dist`, `tests`, `docs` from uploads (43 files / ~120KB deployed)
+- `render.yaml` — Render blueprint: web service `blogspace-backend`, build/start in `backend/`, health check `/api/health`, env placeholders, persistent disk `blogspace-data` at `/var/data`; plan set to `starter` because persistent disks are unavailable on Render's free plan
+- `docs/DEPLOYMENT.md` — full deployment runbook (topology, current state, Vercel reference, Render steps incl. env table, Supabase dashboard steps, verification checklist, rollback, storage limitation + DB migration path)
+
+### Files modified
+
+- `backend/src/server.js` — graceful shutdown on `SIGTERM`/`SIGINT` (close server → exit 0, 10s force-timeout) for platform deploys
+- `backend/tests/serverShutdown.test.js` (new) — spawns the real server and asserts SIGTERM exits 0 with a shutdown log; demonstrated red first, then found Windows cannot deliver SIGTERM to child handlers (libuv), so the test is skip-gated on win32 with the reason recorded (production target is Linux)
+- `backend/tests/qa-gaps.test.js` — production error-contract test (5xx generic in `NODE_ENV=production`, no internal detail leaks)
+- `backend/package.json` — test script adds `serverShutdown.test.js` (79 backend tests: 78 pass + 1 platform-skipped on Windows)
+- `.gitignore` — ignores `.vercel/` link state
+- `README.md`, `docs/ARCHITECTURE.md`, `docs/PROJECT_PLAN.md`, `docs/IMPLEMENTATION_REPORT.md` (this section) — deployment status/decisions
+
+### Deployment executed (frontend)
+
+- Vercel CLI authenticated (`smourya1046-1794`); `vercel link --yes --project blogspace` created project `smourya1046-1794s-projects/blogspace` (framework initially mis-detected as `services`; corrected to `vite` + build/install/output settings via MCP `update_project`)
+- Production env vars set via MCP (`create_project_env`, upsert): `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (production/preview/development), `VITE_API_BASE_URL=https://blogspace-backend.onrender.com/api` (production; placeholder until Render is deployed — then update + redeploy frontend)
+- `vercel deploy --prod --yes` → **READY**, deployment `dpl_ADpENBRW6bfo2htgVscKjsn3zeeC`, production alias **https://blogspace-rouge.vercel.app** (build: `npm install` + `npm run build`, 43 files)
+- Verified live: `GET /` → 200 BlogSpace HTML (production alias is public; per-deployment URLs remain under Vercel Authentication), `GET /blog/some-deep-link` → 200 index (SPA rewrite works)
+- Until the Render backend is live, the deployed frontend's home shows the designed API-error + Retry state (no mock fallback by design since Phase 07)
+
+### Backend production preparation (not yet deployed — user dashboard step)
+
+`render.yaml` blueprint + `docs/DEPLOYMENT.md` §2 give exact steps: Blueprint (or manual web service, root `backend/`), `NODE_ENV=production`, `FRONTEND_URL=https://blogspace-rouge.vercel.app`, `DATA_FILE_PATH=/var/data/data.json` on the persistent disk, Supabase env vars, health check `/api/health`, `PORT` left to Render. Graceful shutdown + production-generic 500s are implemented and tested. After Render is live: update Vercel `VITE_API_BASE_URL` to the real Render host and redeploy the frontend; verify persistence across a Render restart (checklist in DEPLOYMENT.md §4).
+
+### Supabase production configuration (dashboard steps documented)
+
+Site URL → production origin; redirect URLs append production `/**` + `http://localhost:5173/**` (without removing existing apps' URLs); email confirmation currently ON — click the QA link or disable for dev; watch email rate limits (custom SMTP for volume). Publishable key is public by design; secret key (when issued) lives only in Render env.
+
+### Tests executed and results
+
+| Check | Result |
+|---|---|
+| Backend suite (incl. new production-error test; shutdown test skipped on Windows by design) | **78 pass, 1 skipped (win32 SIGTERM limitation), 0 fail** (79 total) |
+| Frontend suite + lint + build | **28 pass / clean / pass** (pre-existing chunk-size warning only) |
+| Production-mode behaviour | 5xx genericised in production (unit test); graceful-shutdown handler implemented for Linux deploy target (Windows delivery limitation documented in-test) |
+| Vercel production deployment | **READY** at https://blogspace-rouge.vercel.app; homepage 200 + title verified; SPA deep-link 200 verified |
+| Backend on Render | **Not deployed** — blueprint/guide ready for the user's dashboard step (chosen prepare-only backend path) |
+
+### Issues encountered and fixed
+
+- **Vercel “services” mis-detection:** CLI 62 detected `backend/package.json` as a Vite service and saved project framework `services`, breaking deploys (“no services are declared”). Fixed by correcting project settings to `vite` via MCP and keeping `vercel.json` to rewrites only (documented in DEPLOYMENT.md so future deploys don't regress).
+- **SIGTERM on Windows:** handlers can't be exercised via `child.kill` locally (empirically verified) — test gated to Linux with the production rationale recorded; code path is the standard `server.close` pattern.
+
+### Remaining issues / limitations
+
+- **Backend not deployed yet** — follow `docs/DEPLOYMENT.md` §2 (Render blueprint + disk + env), then update `VITE_API_BASE_URL` and redeploy the frontend. Until then the live site shows the API error/retry state for stories (auth pages still render; login works once confirmation is clicked, data calls fail gracefully).
+- **Email confirmation still pending** the QA mailbox click (Phases 05/07/08 item) — also the gate for a live authenticated prod click-through.
+- JSON storage remains single-instance + persistent-disk dependent (documented migration path to a real database in DEPLOYMENT.md).
+
+### PASS / FAIL / BLOCKED verdict
+
+**PASS for Phase 09 as scoped by the user** (deploy frontend now ✅ live and verified; backend prepared with blueprint/guide ✅; production config + docs ✅). The spec's Definition of Done is otherwise met across Phases 00–08; the two remaining live items (Render deploy, confirmation click) are user dashboard/inbox actions with exact runbooks, not code gaps.
+
+### Recommended next steps
+
+1. Deploy the backend per `docs/DEPLOYMENT.md` §2 (Render blueprint), update `VITE_API_BASE_URL` + redeploy frontend, run the §4 verification checklist.
+2. Click the QA confirmation email (or adjust dashboard auth settings), then log in live and create/edit/delete a story end-to-end (closes Phases 05/07/08 live items).
+3. Optional follow-ups: custom SMTP for auth email limits, database migration off `data.json`, bundle code-splitting for supabase-js.

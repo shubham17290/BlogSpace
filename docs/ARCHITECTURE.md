@@ -1,6 +1,6 @@
 # BlogSpace Architecture
 
-## Current state (end of Phase 07 — frontend integrated with the API)
+## Current state (end of Phase 09 — frontend live on Vercel; backend prepared for Render)
 
 ```
 ┌─────────────────────────────────────────────────────────┐
@@ -75,6 +75,8 @@ backend/
 | 11 | Backend token verification via `auth.getUser(token)`; publishable key accepted server-side when no secret key is configured | `getUser` always makes a network call to the Auth server and returns the trusted user (vs. trusting local session/JWT contents). `loadConfig` prefers `SUPABASE_SECRET_KEY` when set; the publishable fallback keeps verification working without ever exposing a secret in frontend files. Verifier/middleware are factory-injected so tests never need the network. |
 | 12 | Phase 06: requireAuth on mutations (reads public); author forced from `req.user`, body author stripped | Verification runs before validation (401 beats 400 for anon callers); deriving authorship at the controller edge from the verified identity makes spoofing structurally impossible over HTTP. Service ownership (403) receives the real token user id. Pre-auth transitional blogs (e.g. `anonymous`) become API-non-editable — the secure default. |
 | 13 | Phase 07: server responses patch UI state; 401 handling centralized in blogApi | No optimistic guessing and no refetch storms: the list loads once, mutations apply the returned entity. Centralizing expiry (401 → signOut) in the API layer gives every page identical session-expiry behaviour. Trade-off: the UI now hard-depends on the backend being up (by design — home shows a retry-able error state instead of stale mocks). |
+
+| 14 | Phase 09: split deployment — Vercel (SPA) + Render (API + disk); `vercel.json` rewrites-only | Vercel CLI 62 mis-detects subfolder packages as “services” and rejects top-level build keys alongside them, so build settings live in the Vercel project (framework `vite`, corrected via API) and `vercel.json` carries only the SPA rewrite. Backend stays a separate Render service with `data.json` on a persistent disk (`/var/data`), the smallest topology that keeps the Phase 04 storage design durable; the service interface allows a later DB swap without controller changes. Full runbook: `docs/DEPLOYMENT.md`. |
 
 ## Security invariants (all phases)
 

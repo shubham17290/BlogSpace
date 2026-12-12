@@ -1,0 +1,32 @@
+# Render blueprint for the BlogSpace Express API (Phase 09).
+# Docs: docs/DEPLOYMENT.md — after creating the service from this blueprint:
+#   1. Set FRONTEND_URL to the deployed Vercel origin.
+#   2. Set SUPABASE_URL + SUPABASE_PUBLISHABLE_KEY (and SUPABASE_SECRET_KEY if issued).
+#   3. Confirm the persistent disk is mounted at /var/data (below).
+services:
+  - type: web
+    name: blogspace-backend
+    runtime: node
+    # Persistent disks are not available on the free plan — starter is the
+    # smallest plan that supports the disk below.
+    plan: starter
+    buildCommand: cd backend && npm install
+    startCommand: cd backend && npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: FRONTEND_URL
+        value: https://your-blogspace-frontend.vercel.app
+      - key: DATA_FILE_PATH
+        value: /var/data/data.json
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+    disk:
+      name: blogspace-data
+      mountPath: /var/data
+      sizeGB: 1

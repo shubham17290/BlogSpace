@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { createApp } from '../src/app.js';
+import { errorHandler } from '../src/middleware/error.middleware.js';
 import { createBlogService } from '../src/services/blog.service.js';
 import { createFileStorage } from '../src/utils/fileStorage.js';
 
@@ -13,6 +14,22 @@ import { createFileStorage } from '../src/utils/fileStorage.js';
 // test to bend (except where the contract itself is wrong).
 
 const AUTH = { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' };
+
+describe('production error responses (Phase 09)', () => {
+  test('500s are generic in production — internal details never leak', () => {
+    const res = {
+      headersSent: false,
+      statusCode: null,
+      body: null,
+      status(code) { this.statusCode = code; return this; },
+      json(payload) { this.body = payload; return this; },
+    };
+    const req = { app: { locals: { nodeEnv: 'production' } } };
+    errorHandler(new Error('postgres connection string leaked here'), req, res, () => {});
+    assert.equal(res.statusCode, 500);
+    assert.deepEqual(res.body, { success: false, message: 'Internal Server Error' });
+  });
+});
 
 describe('QA gap cases (Phase 08)', () => {
   let server;

@@ -1,0 +1,8 @@
+# Frontend-only Vercel deployment from the repository root.
+# The Express backend deploys separately (Render — see render.yaml / docs/DEPLOYMENT.md).
+backend
+node_modules
+dist
+tests
+docs
+.vercel
