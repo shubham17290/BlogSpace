@@ -214,3 +214,86 @@ TDD note: tests were written and watched failing (`ERR_MODULE_NOT_FOUND src/app.
 ### Recommended next phase
 
 **Phase 03 — REST API and CRUD Implementation:** `GET /api/blogs`, `GET /api/blogs/:id`, `POST /api/blogs`, `PUT /api/blogs/:id`, `DELETE /api/blogs/:id` with validation (using `validateFields`), slug/ID/timestamp generation, search + category filtering, and the consistent envelope — tested endpoint-by-endpoint before any frontend integration. JSON storage wiring itself is Phase 04; Phase 03 may use an in-memory store behind the service layer if sequenced strictly, or pull Phase 04's file storage forward — decide at Phase 03 kickoff.
+
+---
+
+## Phase 03 — REST API and CRUD Implementation
+
+**Verdict: PASS.** Implemented in strict spec order after the user confirmed proceeding: in-memory store behind the async service layer in Phase 03; `data.json` persistence stays in Phase 04, Supabase Auth in Phase 05, mandatory ownership (401/403) in Phase 06.
+
+### Phase objective
+
+All five blog endpoints with validation, ID/slug/timestamp generation, author stamping (transitional — see below), search + category filtering, immutable-field protection on update, and the consistent envelope — every endpoint tested independently before frontend integration.
+
+### Files created
+
+- `backend/src/utils/ApiError.js` — `ApiError(statusCode, message)` mapped by the centralized error handler
+- `backend/src/utils/slugify.js` — backend slug generator (mirrors the frontend rule)
+- `backend/src/services/blog.service.js` — `createBlogService(store)` factory + shared `blogService` singleton + `resetBlogStore()`. Async `list({search, category})` / `getById` / `create` / `update(id, changes, userId)` / `remove(id, userId)`. In-memory `Map` in Phase 03 (Phase 04 swaps the store behind these signatures). Validates required non-blank `title`/`content`/`category`, unique slugs (`-2`, `-3`, …), excerpt/cover defaults, tag cleaning, author normalization, immutable `id`/`author`/`createdAt`, 404/403 `ApiError`s, defensive copies on return
+- `backend/src/controllers/blog.controller.js` — thin HTTP layer (parse → service → envelope); passes `req.user?.id ?? null` for ownership (populated by auth middleware from Phase 05)
+- `backend/src/routes/blog.routes.js` — `GET /`, `GET /:id`, `POST /` (with `validateFields(['title','content','category'])` from Phase 02), `PUT /:id`, `DELETE /:id`
+- `backend/tests/blog.test.js` — 19 checks: slugify units, 10 service units, 7 real-HTTP endpoint tests
+
+### Files modified
+
+- `backend/src/app.js` — mounts `blogRoutes` at `/api/blogs` (Phase 02 404-envelope behaviour for `/api/blogs` is superseded by real routes)
+- `backend/package.json` — `test` script now runs both suites (`backend.test.js` + `blog.test.js`, 36 tests total)
+- `docs/API_DOCUMENTATION.md` — blog endpoints documented as implemented with a verified example; transitional no-auth behaviour spelled out
+- `docs/ARCHITECTURE.md`, `docs/PROJECT_PLAN.md`, `README.md` — Phase 03 status/structure/decisions
+
+No frontend code changed; frontend suite re-run as regression (16/16).
+
+### Features implemented
+
+| Endpoint | Behaviour |
+|---|---|
+| `GET /api/blogs?search=&category=` | Insertion-order list; search = case-insensitive match over title/excerpt/category/slug/author/tags; category = case-insensitive exact |
+| `GET /api/blogs/:id` | Blog or `404 "Blog not found"` |
+| `POST /api/blogs` | `201 "Blog created successfully"`; UUID id, unique slug, ISO timestamps, excerpt/cover defaults; missing/blank required fields → `400` listing them |
+| `PUT /api/blogs/:id` | Partial update (title/content/excerpt/category/cover/tags only); slug regenerates uniquely on title change; `updatedAt` bumped; author/id/createdAt immutable; blank provided fields → `400`; unknown id → `404` |
+| `DELETE /api/blogs/:id` | Removes only that blog → `200 … data:{id}`; unknown id → `404` |
+
+### Technical decisions
+
+- **Async service seam first:** all service methods are `async` now so Phase 04's `fs/promises` store drops in without controller changes.
+- **Transitional author/ownership (honest Phase 03 state):** `POST` accepts `author {id,name}` from the body (default `anonymous`) because auth is Phase 05; the service already enforces ownership when a userId is supplied (unit-tested 403s). Phase 06 derives author from the verified token and ignores body author — client-supplied IDs are never trusted for authorization.
+- **Express 5 async forwarding** (verified via Context7): controllers are plain `async` functions; thrown `ApiError`s reach the Phase 02 error handler — no per-route try/catch boilerplate.
+- Defensive copies: callers cannot mutate stored blogs (unit-tested).
+
+### Commands executed
+
+```text
+node --test tests/blog.test.js (backend)   → RED first (service missing), then GREEN
+npm test (backend)                         → both suites
+npm test (frontend root)                   → regression
+npx oxlint src tests backend/src backend/tests
+node <temp smoke script> (spawns server.js on 5000)
+```
+
+### Tests executed and results
+
+| Check | Result |
+|---|---|
+| New `backend/tests/blog.test.js` (19): slugify ×2; service create/defaults/validation-400/search+category/get-404/update-preservation+immutables/update-400s/ownership-403s/remove-isolation/copy-safety; HTTP create-201/validation-400/list+search+category/get-200+404/put-preserve/put-400+404/delete+404-after | **19 pass, 0 fail** |
+| Phase 02 suite (`backend.test.js`) | **17 pass** (health/CORS/envelope groups unaffected) |
+| Frontend regression (`npm test` root) | **16 pass** |
+| Lint (`npx oxlint` frontend + backend) | **Clean** |
+| Live smoke (real `server.js`, port 5000): POST → 201 slug `phase-three-smoke-post`; `?search=smoke&category=programming` → 1 result; PUT title → slug regenerated; DELETE → 200 `{data:{id}}`; GET after → 404; invalid POST → `400 Missing required field(s): title, category` | **All as expected** |
+
+### Issues encountered and fixed
+
+- **2 search tests failed on first run:** the second sample blog reused `SAMPLE.content` (“**Express** makes routing…”), so its derived excerpt legitimately matched `?search=express`. Test-data flaw, not a code bug — fixed by giving that blog its own body (no “Express”). Re-run: 19/19. (Search intentionally covers excerpt, so body-derived text can match — documented in `API_DOCUMENTATION.md`.)
+
+### Remaining issues / limitations (by design for Phase 03)
+
+- **In-memory only:** restarting the backend clears all blogs. Phase 04 persists to `backend/data/data.json` with atomic writes.
+- **Unauthenticated mutations:** anyone can POST/PUT/DELETE until Phases 05–06 add token verification + mandatory ownership; body-supplied `author` is transitional only.
+- List order is insertion order (no sort parameter in spec); pagination is not in the spec and was not invented.
+
+### PASS / FAIL / BLOCKED verdict
+
+**PASS for Phase 03.** Every endpoint behaves per spec §6 Phase 03: validation, generation, preservation, filtering, status codes (200/201/400/404, plus service-level 403 ready for auth), consistent envelopes — each verified by automated tests and a live-server smoke run.
+
+### Recommended next phase
+
+**Phase 04 — JSON File-Based Storage:** replace the service's `Map` with `fs/promises` persistence to `backend/data/data.json` (`{ "blogs": [...] }`), missing/corrupt-file handling, serialized writes via a write queue + temp-file atomic rename, storage confined to a `utils/fileStorage.js` behind the existing async service interface. Gate: CRUD survives server restarts; concurrent-write test included.

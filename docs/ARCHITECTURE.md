@@ -1,6 +1,6 @@
 # BlogSpace Architecture
 
-## Current state (end of Phase 02)
+## Current state (end of Phase 03)
 
 ```
 ┌─────────────────────────────────────────────────────────┐
@@ -22,7 +22,7 @@
 - Frontend-only CRUD: React state in `App.jsx`, persisted to `localStorage` under `blogspace:blogs` / `blogspace:user`.
 - Ownership (author id vs. signed-in user id) is enforced in the UI for Phase 01 learning purposes. **The frontend is not a security boundary** — Phase 06 enforces it on the backend from the verified Supabase token.
 - Non-home routes are lazy-loaded; `LoadingSpinner` is the `Suspense` fallback.
-- **Backend (Phase 02, implemented):** Express 5 app in `backend/` — `createApp()` factory in `src/app.js` (CORS from `FRONTEND_URL`, `express.json()`, health mount, 404 + centralized error handlers last, all in the `{success, message, data?}` envelope), `src/server.js` entry point, validated by 17 `node:test` checks including real HTTP on an ephemeral port and a live smoke test on port 5000. Only `GET /api/health` exists so far; blog/user routers, service layer, and JSON storage arrive in Phases 03–04.
+- **Backend (Phases 02–03, implemented):** Express 5 app in `backend/` — `createApp()` factory in `src/app.js` (CORS from `FRONTEND_URL`, `express.json()`, health + blogs mounts, 404 + centralized error handlers last, all in the `{success, message, data?}` envelope), `src/server.js` entry point. `routes/blog.routes.js` → `controllers/blog.controller.js` → `services/blog.service.js` implements full CRUD with validation, unique slugs, search/category filtering, and ownership checks ready for auth. The service uses an **async interface over an in-memory Map** in Phase 03; Phase 04 swaps the store for `fs/promises` `data.json` without touching controllers. Validated by 36 `node:test` checks (17 foundation + 19 blog, incl. real HTTP) and live smoke tests on port 5000. Frontend still runs on mock data until Phase 07 integration.
 
 ## Target architecture (Phases 02–07)
 
@@ -69,6 +69,7 @@ backend/
 | 6 | Lazy routes + `Suspense`/`LoadingSpinner` | Real use for the spinner component now; same fallback serves API loading in Phase 07. |
 | 7 | Backend `createApp()` factory; `server.js` only listens | Tests bind ephemeral ports without importing a listener; config is injectable (`loadConfig(env)`, `createApp(overrides)`). |
 | 8 | No backend `services/` or auth middleware in Phase 02 | YAGNI: health needs neither. Service layer lands with blog logic (Phase 03), auth middleware with Supabase (Phase 05). |
+| 9 | Phase 03 service is async over an in-memory Map; `author` from body, ownership optional until auth | Strict phase order: storage is Phase 04, identity is Phase 05/06. Async service signatures + `assertOwnership(userId)` make both swaps mechanical; client-supplied author is transitional and never trusted for authorization. |
 
 ## Security invariants (all phases)
 
