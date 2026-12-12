@@ -7,9 +7,10 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test tests/backend.test.js tests/blog.test.js tests/storage.test.js"
+    "test": "node --test tests/backend.test.js tests/blog.test.js tests/storage.test.js tests/auth.test.js"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "cors": "^2.8.5",
     "dotenv": "^17.0.0",
     "express": "^5.0.0"

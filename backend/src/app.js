@@ -2,8 +2,11 @@ import cors from 'cors';
 import express from 'express';
 import { loadConfig } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware.js';
+import { verifySupabaseToken } from './config/supabase.js';
+import { createRequireAuth } from './middleware/auth.middleware.js';
 import blogRoutes from './routes/blog.routes.js';
 import healthRoutes from './routes/health.routes.js';
+import { createUserRouter } from './routes/user.routes.js';
 import { createBlogService } from './services/blog.service.js';
 import { createFileStorage } from './utils/fileStorage.js';
 
@@ -11,9 +14,10 @@ import { createFileStorage } from './utils/fileStorage.js';
  * Builds the Express app without listening, so tests can bind an
  * ephemeral port. `overrides` replaces config fields (e.g. in tests).
  *
- * Later phases mount here:
- *   app.use('/api/users', userRoutes);        // Phase 05/06
- *   mutation routes gain auth middleware      // Phase 05/06
+ * Phase 05 mounts /api/users behind token verification; Phase 06
+ * additionally protects blog mutations with the same middleware.
+ * Tests inject `authVerifier` (or null for "unconfigured") instead of
+ * calling the real Supabase Auth server.
  */
 export function createApp(overrides = {}) {
   const config = { ...loadConfig(), ...overrides };
@@ -32,8 +36,13 @@ export function createApp(overrides = {}) {
   app.use(cors({ origin: config.frontendOrigins }));
   app.use(express.json());
 
+  const verifyToken = Object.prototype.hasOwnProperty.call(overrides, 'authVerifier')
+    ? overrides.authVerifier
+    : (token) => verifySupabaseToken(token);
+
   app.use('/api/health', healthRoutes);
   app.use('/api/blogs', blogRoutes);
+  app.use('/api/users', createUserRouter(createRequireAuth(verifyToken)));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

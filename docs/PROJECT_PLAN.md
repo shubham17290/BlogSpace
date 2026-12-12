@@ -11,7 +11,7 @@ Source of truth: the master spec (`BLOGSPACE — Complete Full-Stack Blogging Ap
 | 02 | Express backend foundation (`GET /api/health`, CORS, error handling) | Health endpoint works; 404s consistent | ✅ Done |
 | 03 | REST CRUD (`GET/POST/PUT/DELETE /api/blogs[/:id]`) | Every endpoint tested independently (Postman/curl) | ✅ Done (in-memory store; `data.json` is Phase 04, auth Phase 05/06) |
 | 04 | JSON storage via `fs/promises`, atomic writes, write queue | Data survives restarts; concurrent-write safety | ✅ Done |
-| 05 | Supabase Auth (signup/login/logout/session, token verification) | Works end-to-end; invalid/expired tokens rejected | Planned |
+| 05 | Supabase Auth (signup/login/logout/session, token verification) | Works end-to-end; invalid/expired tokens rejected | ⚠️ Code + automated tests done; live signup BLOCKED by project email rate limit (after a provider 526 outage) — see implementation report |
 | 06 | Authorization: owner-only edit/delete, 401/403 semantics | Ownership violations rejected by backend | Planned |
 | 07 | Frontend ↔ backend integration | Mock data replaced by API; loading/error/success states | Planned |
 | 08 | Testing & QA | Full workflow: register → login → CRUD → logout → unauthorized attempts | Planned (per-phase checks already applied) |

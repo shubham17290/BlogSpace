@@ -175,6 +175,7 @@ button, input, textarea, select { font: inherit; }
 .auth-hint { text-align: center; color: var(--muted); font-size: 0.85rem; }
 .alert { padding: 0.8rem 1rem; border-radius: 10px; margin-bottom: 1.1rem; }
 .alert-error { background: #fef2f2; color: var(--danger); border: 1px solid #fecaca; }
+.alert-success { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
 
 /* Footer */
 .footer { border-top: 1px solid var(--line); background: var(--surface); padding: 2.5rem 0 1.5rem; margin-top: auto; }

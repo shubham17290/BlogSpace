@@ -38,5 +38,10 @@ export function loadConfig(env = process.env) {
     dataFilePath: env.DATA_FILE_PATH?.trim() || DEFAULT_DATA_FILE,
     supabaseUrl: env.SUPABASE_URL?.trim() || '',
     supabaseSecretKey: env.SUPABASE_SECRET_KEY?.trim() || '',
+    supabasePublishableKey: env.SUPABASE_PUBLISHABLE_KEY?.trim() || '',
+    // Key used for server-side token verification: the secret key when
+    // set, otherwise the publishable key (auth.getUser works with either;
+    // a secret key must never leave the server).
+    supabaseKey: env.SUPABASE_SECRET_KEY?.trim() || env.SUPABASE_PUBLISHABLE_KEY?.trim() || '',
   };
 }

@@ -1,17 +1,21 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import ErrorMessage from '../components/ErrorMessage';
-import { registerDemoUser } from '../services/demoAuth';
+import { useAuth } from '../hooks/useAuth';
 
-export default function Signup({ onLogin }) {
+export default function Signup() {
+  const { signUp, isSupabaseConfigured } = useAuth();
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const navigate = useNavigate();
 
   const update = (event) => setForm({ ...form, [event.target.name]: event.target.value });
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+    if (isSubmitting) return;
     const name = form.name.trim();
     const email = form.email.trim().toLowerCase();
 
@@ -28,14 +32,21 @@ export default function Signup({ onLogin }) {
       return;
     }
 
-    const { user, error: authError } = registerDemoUser({ name, email, password: form.password });
-    if (authError) {
-      setError(authError);
+    setIsSubmitting(true);
+    setError('');
+    setNotice('');
+    const { error: signUpError, needsConfirmation } = await signUp({ name, email, password: form.password });
+    setIsSubmitting(false);
+
+    if (signUpError) {
+      setError(signUpError);
       return;
     }
-
-    onLogin(user);
-    navigate('/');
+    if (needsConfirmation) {
+      setNotice('Account created — check your email for a confirmation link, then log in.');
+      return;
+    }
+    navigate('/dashboard');
   };
 
   return (
@@ -45,7 +56,17 @@ export default function Signup({ onLogin }) {
         <h1>Create your account</h1>
         <p className="auth-sub">Read freely. Write when inspiration strikes.</p>
 
+        {!isSupabaseConfigured && (
+          <p className="alert alert-error" role="alert">
+            Authentication is not configured yet. Set the Supabase env vars (see .env.example) and restart the dev server.
+          </p>
+        )}
         <ErrorMessage message={error} />
+        {notice && (
+          <p className="alert alert-success" role="status">
+            {notice}
+          </p>
+        )}
 
         <form onSubmit={handleSubmit} noValidate>
           <label className="field">
@@ -60,15 +81,14 @@ export default function Signup({ onLogin }) {
             Password
             <input type="password" name="password" autoComplete="new-password" required value={form.password} onChange={update} placeholder="At least 6 characters" />
           </label>
-          <button type="submit" className="btn btn-primary btn-block btn-lg">
-            Create account
+          <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={isSubmitting}>
+            {isSubmitting ? 'Creating account…' : 'Create account'}
           </button>
         </form>
 
         <p className="auth-switch">
           Already have an account? <Link to="/login">Log in</Link>
         </p>
-        <p className="auth-hint">Demo for Phase 01: your account is stored only in this browser. Real authentication arrives with Supabase in Phase 05.</p>
       </section>
     </div>
   );

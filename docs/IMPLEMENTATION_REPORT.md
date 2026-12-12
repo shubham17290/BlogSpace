@@ -374,3 +374,98 @@ node <temp restart smoke script>             → boot1 create → kill → boot2
 ### Recommended next phase
 
 **Phase 05 — Supabase Authentication:** create the Supabase project (user-owned step — needs project URL + publishable key for the frontend and server secret for backend verification), frontend client + `AuthContext`/`useAuth`, signup/login/logout/session restore, demo-auth removal, and backend Bearer-token verification middleware. Phase 06 then makes mutations owner-only from the verified identity (the service hooks already exist). Frontend integration of the blog API itself remains Phase 07.
+
+---
+
+## Phase 05 — Supabase Authentication
+
+**Verdict: BLOCKED (live verification only) — code and automated tests PASS.** All Phase 05 code is implemented and verified with injected-verifier tests. A live successful signup/session could not be completed because the chosen project's Auth services were unavailable during verification (first a provider 526 outage, then the project's email rate limit). The user explicitly chose "finish the phase, mark live blocked" after being presented these options. Nothing was committed with fabricated success claims — the evidence below is exact.
+
+### Phase objective
+
+Replace demo auth with Supabase Auth end-to-end: frontend client + `AuthContext`/`useAuth`, signup/login/logout/session persistence, removal of `demoAuth`, and backend Bearer-token verification (`auth.getUser`) with a protected `GET /api/users/me`. Blog mutations stay public until Phase 06 (per spec sequencing).
+
+### Project selection (user-confirmed)
+
+The user selected their existing `ACTIVE_HEALTHY` Supabase project (ref `ypcgmmwushqiubaohrjh`) over creating a new one or deferring live wiring. URL + publishable key were fetched via the Supabase MCP and written only to git-ignored env files (`.env.local`, `backend/.env` — verified ignored, never committed, never logged by app code). No secret/service-role key was available via MCP; backend verification therefore uses the publishable key client-side style `auth.getUser(token)` call (documented pattern — the Auth server validates the token; a secret key can be dropped into `SUPABASE_SECRET_KEY` later and takes precedence in `loadConfig`).
+
+### Files created
+
+- `backend/src/config/supabase.js` — server client factory (cached, `persistSession:false`), `mapAuthUser`, `verifySupabaseToken(token, client)` → trusted `{id,email,name}` via `auth.getUser(token)`; 401 invalid/expired, 503 unconfigured
+- `backend/src/middleware/auth.middleware.js` — `extractBearerToken`, `createRequireAuth(verifyToken)` factory (401 missing/invalid, 503 unconfigured; identity only from the verifier)
+- `backend/src/controllers/user.controller.js` + `backend/src/routes/user.routes.js` — `GET /api/users/me` behind requireAuth (`createUserRouter(requireAuth)` injection)
+- `backend/tests/auth.test.js` — 14 checks (config key precedence, header parsing, verifier mapping/errors, middleware 401/503/next, HTTP `/users/me` valid/invalid/unconfigured)
+- `src/services/supabaseClient.js` — publishable-key-only frontend client, `isSupabaseConfigured`, `mapSupabaseUser`; null client + friendly UI notice when env is missing
+- `src/context/AuthContext.jsx` + `src/context/authContext.js` + `src/hooks/useAuth.js` — session state via `getSession` + `onAuthStateChange` (unsubscribed on unmount), `signUp` (stores `full_name`, reports `needsConfirmation` when session is null), `signIn`, `signOut`, `isLoading`
+- `tests/supabaseClient.test.js` — 4 checks for the user mapping/config flag
+
+### Files modified
+
+- `backend/src/config/env.js` — `supabasePublishableKey` + effective `supabaseKey` (secret preferred, publishable fallback)
+- `backend/src/app.js` — wires `createRequireAuth` with injected/default verifier, mounts `/api/users`; `authVerifier: null` override = explicitly unconfigured (503 path, used by tests)
+- `backend/package.json` — test script adds `auth.test.js` (63 backend tests total); `@supabase/supabase-js` dependency
+- `src/main.jsx` — wraps the app in `AuthProvider`
+- `src/App.jsx` — user now from `useAuth()`; manual user persistence removed; auth-loading state renders `LoadingSpinner`; Login/Signup no longer take `onLogin`
+- `src/pages/Login.jsx`, `src/pages/Signup.jsx` — real Supabase flows via `useAuth`: submitting states, server error surfacing, signup confirmation notice, not-configured notice; login redirects back to the originally requested page (default `/dashboard`)
+- `src/index.css` — `.alert-success` for the confirmation notice
+- `package.json` — `@supabase/supabase-js` dependency; test script adds `supabaseClient.test.js` (20 frontend tests total)
+- `docs/API_DOCUMENTATION.md`, `docs/ARCHITECTURE.md`, `docs/PROJECT_PLAN.md`, `README.md` — Phase 05 status/evidence/blocker
+
+### Files deleted
+
+- `src/services/demoAuth.js` — demo auth removed entirely (the insecure Phase 01 placeholder); `src/context/.gitkeep`, `src/hooks/.gitkeep` placeholders replaced by the real context/hooks
+
+### Features implemented
+
+- Signup (name stored as user metadata), login, logout; session restore/persistence via supabase-js + `onAuthStateChange`
+- Backend token verification against the Supabase Auth server; `GET /api/users/me` returns the trusted identity
+- Graceful degradation: missing env → UI notice + actions return a clear error; backend unconfigured → 503 envelope (health/blogs unaffected)
+- Security invariants held: only the publishable key in frontend/env frontend files; no passwords stored by us; identity never taken from client-supplied ids
+
+### Commands executed
+
+```text
+npm install @supabase/supabase-js (frontend root + backend/)
+node --test tests/auth.test.js (backend)        → RED first (auth.middleware missing), then GREEN
+node --test tests/supabaseClient.test.js (root) → RED first (supabaseClient missing), then GREEN
+npm test (backend all suites)                   → 63 pass
+npm test (frontend root)                        → 20 pass
+npx oxlint src tests backend/src backend/tests  → clean (after splitting context/provider files)
+npm run build (frontend)                        → pass (main-chunk >500kB warning from supabase-js; non-blocking)
+node <backend smoke: spawn server.js>           → health/no-token/bogus-token/malformed (below)
+node <browser QA: spawn Vite 5174 + backend>    → signup/login UI flows (below)
+MCP: list_projects / get_project_url / get_publishable_keys (user-selected project)
+```
+
+### Tests executed and results
+
+| Check | Result |
+|---|---|
+| Backend `auth.test.js` (14): key precedence, Bearer parsing, `verifySupabaseToken` mapping/401/503 with injected client, middleware attach/401/503, HTTP `/users/me` 200-valid / 401-missing / 401-bad / 503-unconfigured | **14 pass** (backend total **63/63**) |
+| Frontend `supabaseClient.test.js` (4) + regression | **20/20 pass** |
+| Lint (all trees) | **Clean** (one `only-export-components` warning found and fixed by splitting `authContext.js` out of the provider file) |
+| Frontend build | **Pass** (chunk-size warning only) |
+| Live backend smoke (real `server.js` + real `.env`, Auth healthy at that moment): `GET /api/health` 200; `GET /api/users/me` no token → `401 Authentication required`; bogus Bearer → `401 Invalid or expired token` (rejected by the real Auth server); malformed header → 401 | **All as expected** |
+| Live browser QA (fresh Vite on 5174 + spawned backend): signup page renders configured (screenshot reviewed, no warning banner); signup submit surfaces server error in UI; wrong-password login surfaces a 400 auth error in UI | **Partial** — see blocker chronology; no session could be established |
+
+### Live-verification blocker chronology (exact evidence)
+
+1. First live attempts: every `/auth/v1/*` request returned **Cloudflare 526** (origin SSL error) — `/auth/v1/health` included — while `/rest/v1/` responded and the project reported `ACTIVE_HEALTHY`. Browser signup appeared CORS-blocked (526 responses carry no ACAO header). Provider-side outage for this project's Auth service, not app code.
+2. User chose: finish the phase, mark live blocked (over restoring the paused project or creating a new one).
+3. Auth recovered (`/auth/v1/health` → `200 GoTrue v2.199.0`); backend bogus-token 401 re-verified as genuine.
+4. Browser signup with an `@example.com` address → Supabase `400 email_address_invalid` (test domains rejected) — error correctly surfaced in the UI.
+5. Retry with a Gmail plus-address → `429 over_email_send_rate_limit` ("email rate limit exceeded"), also confirmed via a direct supabase-js probe. The shared project's email quota is exhausted, so **no new live account/session could be created** to complete signup → session → backend-verified-token → persistence → logout verification.
+
+### Remaining issues / required user actions to unblock
+
+- **Supabase dashboard (project `ypcgmmwushqiubaohrjh`):** check Authentication status/logs for the 526 period; either wait for the email rate-limit window to reset or configure custom SMTP / adjust auth email settings; confirm Site URL/redirect allow-list includes the dev origins if confirmation emails are enabled (confirmation links must land back on the app). Then re-run live signup/login/logout + `GET /api/users/me` with a real token.
+- Blog mutations are still unauthenticated and `author` still comes from the request body (transitional since Phase 03) — mandatory auth + ownership is Phase 06 by spec design; nothing in Phase 05 changed that contract.
+- Main bundle now includes supabase-js (~505kB chunk warning) — code-splitting the client is a Phase 08/09 optimization; lazy routes already split pages.
+
+### PASS / FAIL / BLOCKED verdict
+
+**BLOCKED — live verification only.** Code-complete and automated-test PASS (63 backend + 20 frontend, lint clean, build passes, live bogus-token rejection proven), but spec §11's "Supabase signup and login work" cannot be honestly claimed until a real account signs up in the browser and its token verifies on the backend — currently prevented by the project's email rate limit (after a provider 526 outage). User's chosen path: finish and document, unblock via dashboard settings/quota, then re-verify.
+
+### Recommended next phase
+
+First **unblock + live-verify Phase 05** (dashboard auth/SMTP check, then browser signup → login → reload persistence → logout → backend `/users/me` with the real token). Then **Phase 06 — Authorization**: mount `requireAuth` on blog mutations, derive `author` solely from `req.user` (ignore body author), keep service-level 403 ownership (now fed real ids), and test 401/403 behaviour end-to-end.

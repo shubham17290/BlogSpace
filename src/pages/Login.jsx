@@ -1,19 +1,22 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import ErrorMessage from '../components/ErrorMessage';
-import { authenticateDemoUser } from '../services/demoAuth';
+import { useAuth } from '../hooks/useAuth';
 
-export default function Login({ onLogin }) {
+export default function Login() {
+  const { signIn, isSupabaseConfigured } = useAuth();
   const [form, setForm] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
-  const redirectTo = location.state?.from || '/';
+  const redirectTo = location.state?.from || '/dashboard';
 
   const update = (event) => setForm({ ...form, [event.target.name]: event.target.value });
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+    if (isSubmitting) return;
     const email = form.email.trim().toLowerCase();
 
     if (!email || !form.password) {
@@ -21,13 +24,15 @@ export default function Login({ onLogin }) {
       return;
     }
 
-    const { user, error: authError } = authenticateDemoUser(email, form.password);
-    if (authError) {
-      setError(authError);
+    setIsSubmitting(true);
+    setError('');
+    const { error: signInError } = await signIn({ email, password: form.password });
+    setIsSubmitting(false);
+
+    if (signInError) {
+      setError(signInError);
       return;
     }
-
-    onLogin(user);
     navigate(redirectTo, { replace: true });
   };
 
@@ -38,6 +43,11 @@ export default function Login({ onLogin }) {
         <h1>Log in to BlogSpace</h1>
         <p className="auth-sub">Pick up right where you left off.</p>
 
+        {!isSupabaseConfigured && (
+          <p className="alert alert-error" role="alert">
+            Authentication is not configured yet. Set the Supabase env vars (see .env.example) and restart the dev server.
+          </p>
+        )}
         <ErrorMessage message={error} />
 
         <form onSubmit={handleSubmit} noValidate>
@@ -49,15 +59,14 @@ export default function Login({ onLogin }) {
             Password
             <input type="password" name="password" autoComplete="current-password" required value={form.password} onChange={update} placeholder="Your password" />
           </label>
-          <button type="submit" className="btn btn-primary btn-block btn-lg">
-            Log in
+          <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={isSubmitting}>
+            {isSubmitting ? 'Logging in…' : 'Log in'}
           </button>
         </form>
 
         <p className="auth-switch">
           New to BlogSpace? <Link to="/signup">Create an account</Link>
         </p>
-        <p className="auth-hint">Demo for Phase 01: sign up once, then log in with the same email and password. Real authentication arrives with Supabase in Phase 05.</p>
       </section>
     </div>
   );

@@ -1,6 +1,6 @@
 # BlogSpace API Documentation
 
-> **Status: Phases 02–04 implemented** (health + blog CRUD persisted to `backend/data/data.json`, verified by automated tests incl. concurrent writes and a live restart smoke test). Auth/user endpoints land in Phases 05–06. Anything below marked planned does not exist until its phase report says so.
+> **Status: Phases 02–05 code implemented** (health + persisted blog CRUD + Supabase token verification / `GET /users/me`, verified by automated tests; bogus tokens proven rejected by the real Auth server live). A live *successful* signup/session is currently blocked by the project's email rate limit (429) — see `IMPLEMENTATION_REPORT.md`. Mandatory auth on blog mutations lands in Phase 06.
 
 Base URL (development): `http://localhost:5000/api`
 
@@ -38,21 +38,24 @@ GET /api/blogs/:id  (after delete)                 → 404 "Blog not found"
 POST /api/blogs { "content": "no title" }          → 400 "Missing required field(s): title, category"
 ```
 
-## Transitional behaviour (until Phases 05–06)
+## Implemented: current user (Phase 05)
 
-Phase 03 runs **without authentication** (auth is Phase 05, authorization Phase 06):
+- `GET /users/me` — requires `Authorization: Bearer <Supabase access token>`, verified against the Auth server (`auth.getUser`) → `200 { "success": true, "message": "Current user retrieved successfully", "data": { "id", "email", "name" } }`. Missing/malformed header → `401 "Authentication required"`; invalid/expired token → `401 "Invalid or expired token"`; auth unconfigured on the server → `503`. Verified by automated tests (injected verifier) and live bogus-token rejection; valid-token live check pending the project email rate-limit reset.
 
-- `POST /blogs` accepts `author` from the request body (or defaults to `{ "id": "anonymous", "name": "Anonymous" }`). Phase 06 derives the author **only** from the verified Supabase token and ignores client-supplied author data — never trust it for security decisions.
-- The service layer already enforces ownership when a user id is supplied (`403 "You do not own this blog"`); controllers pass `req.user?.id`, which is `null` until auth middleware exists. Phase 06 mounts auth on mutations and these checks become mandatory.
+## Transitional behaviour (until Phase 06)
+
+Authentication exists (Phase 05) but **blog mutations are not protected yet** (Phase 06):
+
+- `POST /blogs` still accepts `author` from the request body (or defaults to `{ "id": "anonymous", "name": "Anonymous" }`). Phase 06 derives the author **only** from the verified Supabase token and ignores client-supplied author data — never trust it for security decisions.
+- The service layer already enforces ownership when a user id is supplied (`403 "You do not own this blog"`); controllers pass `req.user?.id`, which is `null` on blog routes until Phase 06 mounts requireAuth there. Phase 06 makes these checks mandatory.
 - Blogs persist to `backend/data/data.json` (`{ "blogs": [...] }`, Phase 04) behind the async service interface and survive restarts. Storage path overridable via `DATA_FILE_PATH`. Writes are serialized and atomic (temp file + rename); a corrupted data file surfaces as a loud `500` instead of silently discarding data. Note the spec's deployment limitation: JSON-file storage suits local development — production hosts with ephemeral filesystems need persistent disk/a database (Phase 09).
 
 ## Planned endpoints (protected)
 
 Requests must include `Authorization: Bearer <Supabase access token>`:
 
-- `POST /blogs` — authenticated only (Phase 05/06 hardening of the Phase 03 endpoint)
+- `POST /blogs` — authenticated only (Phase 06 hardening of the Phase 03 endpoint)
 - `PUT /blogs/:id` / `DELETE /blogs/:id` — owner only, enforced from the verified token (Phase 06)
-- `GET /users/me` — current verified user (Phases 05/06)
 
 ## Errors
 

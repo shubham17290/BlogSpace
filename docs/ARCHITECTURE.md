@@ -1,6 +1,6 @@
 # BlogSpace Architecture
 
-## Current state (end of Phase 04)
+## Current state (end of Phase 05 — code complete, live signup blocked)
 
 ```
 ┌─────────────────────────────────────────────────────────┐
@@ -22,6 +22,7 @@
 - Frontend-only CRUD: React state in `App.jsx`, persisted to `localStorage` under `blogspace:blogs` / `blogspace:user`.
 - Ownership (author id vs. signed-in user id) is enforced in the UI for Phase 01 learning purposes. **The frontend is not a security boundary** — Phase 06 enforces it on the backend from the verified Supabase token.
 - Non-home routes are lazy-loaded; `LoadingSpinner` is the `Suspense` fallback.
+- **Auth (Phase 05, implemented; live signup blocked — see report):** frontend `services/supabaseClient.js` (publishable key only) + `context/AuthContext.jsx`/`hooks/useAuth.js` (session via `getSession`/`onAuthStateChange`, signup stores `full_name`, confirmation-aware); demo auth deleted. Backend `config/supabase.js` verifies tokens via `auth.getUser(token)` against the Auth server, `middleware/auth.middleware.js` (`createRequireAuth` factory) guards `GET /api/users/me`. User-selected existing project; env in git-ignored `.env.local`/`backend/.env`. Live signup currently fails at the provider (`429 over_email_send_rate_limit` after a transient Auth 526 outage) — automated injected-verifier tests pass (63 backend + 20 frontend), bogus tokens proven rejected live.
 - **Backend (Phases 02–03, implemented):** Express 5 app in `backend/` — `createApp()` factory in `src/app.js` (CORS from `FRONTEND_URL`, `express.json()`, health + blogs mounts, 404 + centralized error handlers last, all in the `{success, message, data?}` envelope), `src/server.js` entry point. `routes/blog.routes.js` → `controllers/blog.controller.js` → `services/blog.service.js` implements full CRUD with validation, unique slugs, search/category filtering, and ownership checks ready for auth. The service keeps an in-memory index loaded once from a storage adapter and persists every mutation through it. **Phase 04 (implemented)** swapped the adapter from an in-memory Map to `utils/fileStorage.js` over `backend/data/data.json` — serialized write queue + temp-file atomic rename, missing-file = empty dataset, corrupt file = loud 500 — without touching controllers. Validated by 49 `node:test` checks (17 foundation + 19 blog + 13 storage, incl. real HTTP, concurrent creates, and restart persistence) and live smoke tests on port 5000. Frontend still runs on mock data until Phase 07 integration.
 
 ## Target architecture (Phases 02–07)
@@ -71,6 +72,7 @@ backend/
 | 8 | No backend `services/` or auth middleware in Phase 02 | YAGNI: health needs neither. Service layer lands with blog logic (Phase 03), auth middleware with Supabase (Phase 05). |
 | 9 | Phase 03 service is async over an in-memory Map; `author` from body, ownership optional until auth | Strict phase order: storage is Phase 04, identity is Phase 05/06. Async service signatures + `assertOwnership(userId)` make both swaps mechanical; client-supplied author is transitional and never trusted for authorization. |
 | 10 | File storage: load-once index + write-through persistence, rollback on write failure | Reads stay fast and consistent in-process; every mutation persists the full dataset through a serialized queue with temp-file + atomic rename, and a failed write rolls the index back to its pre-mutation snapshot. Trade-off: external edits to `data.json` while the server runs are overwritten by the next mutation (single-process learning app; the file is backend-only by design). |
+| 11 | Backend token verification via `auth.getUser(token)`; publishable key accepted server-side when no secret key is configured | `getUser` always makes a network call to the Auth server and returns the trusted user (vs. trusting local session/JWT contents). `loadConfig` prefers `SUPABASE_SECRET_KEY` when set; the publishable fallback keeps verification working without ever exposing a secret in frontend files. Verifier/middleware are factory-injected so tests never need the network. |
 
 ## Security invariants (all phases)
 
