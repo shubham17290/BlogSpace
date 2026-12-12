@@ -1,0 +1,113 @@
+# BlogSpace — Blogging Application
+
+A full-stack blogging app built phase by phase: **React + Vite** frontend, **Node.js + Express** REST API with JSON-file storage, and **Supabase Auth** (JWT verified on the backend).
+
+> **Current status: Phase 00 + Phase 01 complete** — React frontend foundation with mock data and frontend-only CRUD. Backend, JSON storage, and Supabase Auth arrive in Phases 02–05. See `docs/IMPLEMENTATION_REPORT.md`.
+
+## Run (Phase 01)
+
+```bash
+npm install
+npm run dev
+```
+
+Open the URL Vite prints (usually http://localhost:5173). A dev server for this project may already be running.
+
+## Checks
+
+```bash
+npm test         # unit tests for blog utilities + seed data shape (node:test, no extra deps)
+npm run lint     # oxlint
+npm run build    # production build
+```
+
+## Features (Phase 01)
+
+- **Home** (`/`) — featured story, searchable story grid, category filters
+- **Blog details** (`/blog/:id`) — full story, tags, related stories; edit/delete only for the owner
+- **Create** (`/create`, protected) — publish a new story (title, excerpt, category, cover URL, content)
+- **Edit** (`/edit/:id`, protected, owner only) — update a story; preserves author/creation date, bumps `updatedAt`
+- **Dashboard** (`/dashboard`, protected) — your profile, your stories, view/edit/delete, create shortcut, empty state
+- **Login / Signup** (`/login`, `/signup`) — **demo auth stored only in this browser** (see warning below)
+- **Not found** — dedicated 404 page for unknown routes
+- Stories and the signed-in demo user persist across reloads via `localStorage`
+
+### Demo auth warning (Phase 01 only)
+
+`src/services/demoAuth.js` stores accounts in `localStorage` with plaintext passwords. This is a learning placeholder, **not secure** — anyone with browser access can read it. It is replaced by Supabase Auth in Phase 05, and the backend (Phase 06) will never trust frontend-supplied user IDs.
+
+## Blog data shape (spec §5)
+
+```json
+{
+  "id": "unique-blog-id",
+  "title": "Introduction to Node.js",
+  "slug": "introduction-to-nodejs",
+  "excerpt": "Understanding the fundamentals of Node.js.",
+  "content": "Complete blog article content...",
+  "category": "Programming",
+  "author": { "id": "supabase-user-id", "name": "Author Name" },
+  "createdAt": "ISO-8601-timestamp",
+  "updatedAt": "ISO-8601-timestamp"
+}
+```
+
+Phase 01 mock data follows this shape, plus display-only extras (`cover`, `tags`). Read time is derived from content (`src/utils/blogUtils.js`). Legacy pre-rebrand (`inkwell:*`) localStorage data is migrated and normalized on load.
+
+## Structure
+
+```
+src/
+├── assets/            (drop images here)
+├── components/
+│   ├── Navbar.jsx / Footer.jsx / BlogCard.jsx / BlogList.jsx
+│   ├── SearchBar.jsx / CategoryFilter.jsx
+│   ├── EmptyState.jsx / ErrorMessage.jsx / LoadingSpinner.jsx
+│   └── ProtectedRoute.jsx
+├── context/           (placeholder — AuthContext arrives in Phase 05)
+├── data/
+│   └── blogs.js       (seed stories + categories, spec §5 shape)
+├── hooks/             (placeholder — useAuth arrives in Phase 05)
+├── layouts/
+│   └── MainLayout.jsx
+├── pages/
+│   ├── Home.jsx / BlogDetails.jsx / CreateBlog.jsx / EditBlog.jsx
+│   ├── Dashboard.jsx / Login.jsx / Signup.jsx / NotFound.jsx
+├── services/
+│   └── demoAuth.js    (Phase 01 demo auth ONLY — replaced in Phase 05)
+├── utils/
+│   └── blogUtils.js   (slugify, read time, dates, ownership, normalize/migrate)
+├── App.jsx            (routes + blogs/user state + persistence)
+├── main.jsx
+└── index.css
+tests/
+└── blogUtils.test.js
+docs/
+├── IMPLEMENTATION_REPORT.md
+├── ARCHITECTURE.md
+├── PROJECT_PLAN.md
+└── API_DOCUMENTATION.md   (endpoints arrive Phase 02–03)
+```
+
+**Layout note:** the frontend lives at the repository root (it pre-existed this plan and was kept working per the implementation rules). The `backend/` folder is added in Phase 02.
+
+## Environment
+
+Copy `.env.example` to `.env` when later phases need it. Real `.env` files are git-ignored and must never be committed. Frontend uses only the Supabase publishable (anon) key; secret/service keys live only on the backend.
+
+## Roadmap
+
+| Phase | Scope | Status |
+|---|---|---|
+| 00 | Repo & environment setup | ✅ Done |
+| 01 | React frontend foundation (mock data) | ✅ Done |
+| 02 | Node.js + Express backend foundation | Next |
+| 03 | REST API CRUD | Planned |
+| 04 | JSON file storage (`fs/promises`) | Planned |
+| 05 | Supabase authentication | Planned |
+| 06 | Authorization & protected CRUD | Planned |
+| 07 | Frontend ↔ backend integration | Planned |
+| 08 | Testing & QA | Planned (unit + browser checks already run per phase) |
+| 09 | Deployment & documentation | Planned |
+
+**Storage limitation (from the spec):** JSON-file storage is for local learning. Many cloud hosts use ephemeral filesystems, so production deployment (Phase 09) needs persistent disk or a real database — a local `data.json` will not survive redeploys.
