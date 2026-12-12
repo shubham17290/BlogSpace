@@ -1,13 +1,25 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import EmptyState from '../components/EmptyState';
+import ErrorMessage from '../components/ErrorMessage';
 import { formatDate, getInitials, isBlogOwner } from '../utils/blogUtils';
 
 export default function Dashboard({ blogs, user, onDelete }) {
+  const [deleteError, setDeleteError] = useState('');
+  const [deletingId, setDeletingId] = useState(null);
   const myBlogs = blogs.filter((blog) => isBlogOwner(blog, user));
 
-  const handleDelete = (blog) => {
-    if (window.confirm(`Delete "${blog.title}"? This cannot be undone.`)) {
-      onDelete(blog.id);
+  const handleDelete = async (blog) => {
+    if (deletingId) return;
+    if (!window.confirm(`Delete "${blog.title}"? This cannot be undone.`)) return;
+    setDeletingId(blog.id);
+    setDeleteError('');
+    try {
+      await onDelete(blog.id);
+    } catch (err) {
+      setDeleteError(err.message || 'Failed to delete this story. Please try again.');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -28,6 +40,8 @@ export default function Dashboard({ blogs, user, onDelete }) {
       <p className="dashboard-stats" aria-label="Your publishing stats">
         <strong>{myBlogs.length}</strong> {myBlogs.length === 1 ? 'story' : 'stories'} published by you
       </p>
+
+      <ErrorMessage message={deleteError} />
 
       {myBlogs.length === 0 ? (
         <EmptyState
@@ -64,8 +78,13 @@ export default function Dashboard({ blogs, user, onDelete }) {
                 <Link to={`/edit/${blog.id}`} className="btn btn-outline">
                   Edit
                 </Link>
-                <button type="button" className="btn btn-danger" onClick={() => handleDelete(blog)}>
-                  Delete
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  onClick={() => handleDelete(blog)}
+                  disabled={deletingId === blog.id}
+                >
+                  {deletingId === blog.id ? 'Deleting…' : 'Delete'}
                 </button>
               </div>
             </li>

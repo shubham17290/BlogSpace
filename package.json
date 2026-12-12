@@ -8,7 +8,7 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node --test tests/blogUtils.test.js tests/supabaseClient.test.js"
+    "test": "node --test tests/blogUtils.test.js tests/supabaseClient.test.js tests/blogApi.test.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

@@ -2,7 +2,7 @@
 
 A full-stack blogging app built phase by phase: **React + Vite** frontend, **Node.js + Express** REST API with JSON-file storage, and **Supabase Auth** (JWT verified on the backend).
 
-> **Current status: Phase 06 complete** — Supabase authentication (Phase 05 code; live signup still blocked by the project's email rate limit) plus protected blog mutations: verified-token required for create/edit/delete, author derived from the token, owner-only edit/delete (401/403), public reads (Phase 06). Backend CRUD persists to `backend/data/data.json` (70 backend tests pass); frontend blogs still use mock/local data until Phase 07 integration. See `docs/IMPLEMENTATION_REPORT.md` and `docs/API_DOCUMENTATION.md`.
+> **Current status: Phase 07 complete** — full-stack integration: the React frontend talks to the Express API via `src/services/blogApi.js` (Bearer tokens, server errors, loading/success states), Supabase Auth (Phase 05; live signup now reaches Supabase — email confirmation pending click), protected owner-only mutations (Phase 06), and JSON persistence (Phase 04). Backend 70 tests + frontend 28 tests pass. In-browser authenticated CRUD verification awaits clicking the confirmation email from the QA signup — see `docs/IMPLEMENTATION_REPORT.md`.
 
 ## Run
 
@@ -22,12 +22,12 @@ npm run dev        # http://localhost:5000 — GET /api/health
 # or: npm start
 ```
 
-Copy `backend/.env.example` to `backend/.env` to override `PORT` / `FRONTEND_URL`. Never commit a real `.env`.
+Copy `backend/.env.example` to `backend/.env` to override `PORT` / `FRONTEND_URL`. Never commit a real `.env`. The frontend needs **both** servers running (it loads stories from the API; with the backend down the home page shows a retry-able error state). Frontend env comes from `.env.local` (`VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` — see `.env.example`); restart Vite after changing env files.
 
 ## Checks
 
 ```bash
-npm test           # frontend: blog utilities + seed data shape (node:test, no extra deps)
+npm test           # frontend: blog utilities + Supabase client mapping + API service (28 tests)
 npm run lint       # oxlint (frontend root and backend/src both clean)
 npm run build      # frontend production build
 cd backend && npm test   # backend unit + HTTP + storage + auth/authorization tests (70 tests)
@@ -42,7 +42,7 @@ cd backend && npm test   # backend unit + HTTP + storage + auth/authorization te
 - **Dashboard** (`/dashboard`, protected) — your profile, your stories, view/edit/delete, create shortcut, empty state
 - **Login / Signup** (`/login`, `/signup`) — **Supabase Auth** (Phase 05; see status note below)
 - **Not found** — dedicated 404 page for unknown routes
-- Stories persist across reloads via `localStorage` (until Phase 07 API integration); the Supabase session persists via supabase-js
+- Stories are served by the API and persisted in `backend/data/data.json`; the Supabase session persists via supabase-js
 
 ### Supabase Auth status (Phase 05)
 
@@ -78,7 +78,7 @@ src/
 │   └── ProtectedRoute.jsx
 ├── context/           (AuthContext.jsx provider + authContext.js — Phase 05)
 ├── data/
-│   └── blogs.js       (seed stories + categories, spec §5 shape)
+│   └── blogs.js       (shared category list; blog records come from the API)
 ├── hooks/             (useAuth.js — Phase 05)
 ├── layouts/
 │   └── MainLayout.jsx
@@ -86,7 +86,8 @@ src/
 │   ├── Home.jsx / BlogDetails.jsx / CreateBlog.jsx / EditBlog.jsx
 │   ├── Dashboard.jsx / Login.jsx / Signup.jsx / NotFound.jsx
 ├── services/
-│   └── supabaseClient.js    (publishable-key client + user mapping — Phase 05)
+│   ├── supabaseClient.js    (publishable-key client + user mapping — Phase 05)
+│   └── blogApi.js           (centralized API service: envelope, Bearer auth, 401 sign-out — Phase 07)
 ├── utils/
 │   └── blogUtils.js   (slugify, read time, dates, ownership, normalize/migrate)
 ├── App.jsx            (routes + blogs/user state + persistence)
@@ -144,7 +145,7 @@ Copy `.env.example` to `.env` when later phases need it. Real `.env` files are g
 | 04 | JSON file storage (`fs/promises`) | ✅ Done |
 | 05 | Supabase authentication | ⚠️ Code + tests done; live signup blocked (email rate limit) |
 | 06 | Authorization & protected CRUD | ✅ Done (valid-token live check pending rate-limit unblock) |
-| 07 | Frontend ↔ backend integration | Planned |
+| 07 | Frontend ↔ backend integration | ✅ Done (in-browser authenticated CRUD pending confirmation click) |
 | 08 | Testing & QA | Planned (unit + browser checks already run per phase) |
 | 09 | Deployment & documentation | Planned |
 

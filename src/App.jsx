@@ -1,91 +1,100 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import LoadingSpinner from './components/LoadingSpinner';
 import ProtectedRoute from './components/ProtectedRoute';
-import { seedBlogs } from './data/blogs';
 import { useAuth } from './hooks/useAuth';
 import MainLayout from './layouts/MainLayout';
 import Home from './pages/Home';
 import NotFound from './pages/NotFound';
+import { blogApi } from './services/blogApi';
 
 // Non-home pages load on demand; Suspense shows LoadingSpinner meanwhile
-// (and is the same fallback Phase 07 uses while API data loads).
+// (and is the same fallback used while API data loads).
 const BlogDetails = lazy(() => import('./pages/BlogDetails'));
 const CreateBlog = lazy(() => import('./pages/CreateBlog'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const EditBlog = lazy(() => import('./pages/EditBlog'));
 const Login = lazy(() => import('./pages/Login'));
 const Signup = lazy(() => import('./pages/Signup'));
-import { normalizeBlogs } from './utils/blogUtils';
-
-const BLOGS_KEY = 'blogspace:blogs';
-// Pre-rebrand key (Phase 01 migration): read once as a fallback, then
-// everything is written under the BlogSpace key above. (The signed-in
-// user is no longer stored by hand — Supabase owns the session.)
-const LEGACY_BLOGS_KEY = 'inkwell:blogs';
-
-function readStored(key, legacyKey) {
-  try {
-    const raw = localStorage.getItem(key) ?? localStorage.getItem(legacyKey);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
-function loadBlogs() {
-  const saved = normalizeBlogs(readStored(BLOGS_KEY, LEGACY_BLOGS_KEY));
-  return saved.length ? saved : seedBlogs;
-}
 
 export default function App() {
-  // Blogs still live in localStorage until Phase 07 wires the API; the
-  // signed-in user comes from Supabase Auth (AuthProvider, Phase 05).
-  const [blogs, setBlogs] = useState(loadBlogs);
+  // Phase 07: blogs come from the Express API (mock/localStorage retired).
+  // The list is fetched once on mount; mutations update local state from
+  // the server response so the UI never needs a refetch to stay correct.
+  const [blogs, setBlogs] = useState(null);
+  const [blogsError, setBlogsError] = useState('');
+  const [notice, setNotice] = useState('');
   const { user, signOut, isLoading: isAuthLoading } = useAuth();
 
+  const loadBlogs = useCallback(async () => {
+    try {
+      const data = await blogApi.listBlogs();
+      setBlogsError('');
+      setBlogs(data ?? []);
+    } catch (err) {
+      setBlogs([]);
+      setBlogsError(err.message || 'Failed to load stories.');
+    }
+  }, []);
+
   useEffect(() => {
-    localStorage.setItem(BLOGS_KEY, JSON.stringify(blogs));
-  }, [blogs]);
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = (await blogApi.listBlogs()) ?? [];
+        if (cancelled) return;
+        setBlogsError('');
+        setBlogs(data);
+      } catch (err) {
+        if (cancelled) return;
+        setBlogs([]);
+        setBlogsError(err.message || 'Failed to load stories.');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = setTimeout(() => setNotice(''), 4000);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   const handleLogout = () => {
     void signOut();
   };
 
-  const handleCreate = (blog) => {
-    setBlogs((current) => {
-      let slug = blog.slug;
-      let counter = 2;
-      while (current.some((item) => item.slug === slug)) {
-        slug = `${blog.slug}-${counter}`;
-        counter += 1;
-      }
-      return [{ ...blog, slug }, ...current];
-    });
-    return blog.id;
+  const handleCreate = async (payload) => {
+    const blog = await blogApi.createBlog(payload);
+    setBlogs((current) => [blog, ...(current ?? [])]);
+    setNotice('Your story was published.');
+    return blog;
   };
 
-  const handleUpdate = (id, changes) => {
-    setBlogs((current) =>
-      current.map((blog) =>
-        blog.id === id ? { ...blog, ...changes, updatedAt: changes.updatedAt || new Date().toISOString() } : blog,
-      ),
-    );
+  const handleUpdate = async (id, payload) => {
+    const blog = await blogApi.updateBlog(id, payload);
+    setBlogs((current) => (current ?? []).map((item) => (item.id === blog.id ? blog : item)));
+    setNotice('Changes saved.');
+    return blog;
   };
 
-  const handleDelete = (id) => {
-    setBlogs((current) => current.filter((blog) => blog.id !== id));
+  const handleDelete = async (id) => {
+    await blogApi.deleteBlog(id);
+    setBlogs((current) => (current ?? []).filter((blog) => blog.id !== id));
+    setNotice('Story deleted.');
   };
 
-  if (isAuthLoading) {
+  if (isAuthLoading || blogs === null) {
     return <LoadingSpinner label="Loading BlogSpace…" />;
   }
 
   return (
     <Suspense fallback={<LoadingSpinner label="Loading BlogSpace…" />}>
       <Routes>
-        <Route element={<MainLayout user={user} onLogout={handleLogout} />}>
-          <Route index element={<Home blogs={blogs} user={user} />} />
+        <Route element={<MainLayout user={user} onLogout={handleLogout} notice={notice} />}>
+          <Route index element={<Home blogs={blogs} user={user} error={blogsError} onRetry={() => void loadBlogs()} />} />
           <Route path="blog/:id" element={<BlogDetails blogs={blogs} user={user} onDelete={handleDelete} />} />
           <Route path="login" element={user ? <Navigate to="/dashboard" replace /> : <Login />} />
           <Route path="signup" element={user ? <Navigate to="/dashboard" replace /> : <Signup />} />
@@ -101,7 +110,7 @@ export default function App() {
             path="create"
             element={
               <ProtectedRoute user={user}>
-                <CreateBlog user={user} onCreate={handleCreate} />
+                <CreateBlog onCreate={handleCreate} />
               </ProtectedRoute>
             }
           />

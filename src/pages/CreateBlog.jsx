@@ -2,11 +2,10 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import ErrorMessage from '../components/ErrorMessage';
 import { categories } from '../data/blogs';
-import { createBlogId, slugify } from '../utils/blogUtils';
 
 const EMPTY_FORM = { title: '', excerpt: '', content: '', category: 'Technology', cover: '' };
 
-export default function CreateBlog({ user, onCreate }) {
+export default function CreateBlog({ onCreate }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -14,7 +13,7 @@ export default function CreateBlog({ user, onCreate }) {
 
   const update = (event) => setForm({ ...form, [event.target.name]: event.target.value });
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     if (isSubmitting) return;
     if (!form.title.trim() || !form.content.trim() || !form.category) {
@@ -23,24 +22,23 @@ export default function CreateBlog({ user, onCreate }) {
     }
 
     setIsSubmitting(true);
-    const now = new Date().toISOString();
-    const slug = slugify(form.title);
-    const blog = {
-      id: createBlogId(),
-      title: form.title.trim(),
-      slug,
-      excerpt: form.excerpt.trim() || `${form.content.trim().slice(0, 140)}…`,
-      content: form.content.trim(),
-      category: form.category,
-      author: { id: user.id, name: user.name },
-      cover: form.cover.trim() || `https://picsum.photos/seed/${slug}/1200/800`,
-      createdAt: now,
-      updatedAt: now,
-      tags: [],
-    };
-
-    const id = onCreate(blog);
-    navigate(`/blog/${id}`);
+    setError('');
+    try {
+      // The API assigns id/slug/author/timestamps (Phase 06: author is
+      // derived from the verified token server-side).
+      const blog = await onCreate({
+        title: form.title.trim(),
+        excerpt: form.excerpt.trim() || undefined,
+        content: form.content.trim(),
+        category: form.category,
+        cover: form.cover.trim() || undefined,
+        tags: [],
+      });
+      navigate(`/blog/${blog.id}`);
+    } catch (err) {
+      setError(err.message || 'Failed to publish your story. Please try again.');
+      setIsSubmitting(false);
+    }
   };
 
   return (

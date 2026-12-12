@@ -8,7 +8,7 @@ import {
   normalizeBlog,
   slugify,
 } from '../src/utils/blogUtils.js';
-import { seedBlogs } from '../src/data/blogs.js';
+import { categories } from '../src/data/blogs.js';
 
 describe('slugify', () => {
   test('turns a title into a url slug', () => {
@@ -125,17 +125,11 @@ describe('normalizeBlog', () => {
   });
 });
 
-describe('seedBlogs', () => {
-  test('every seed blog follows the spec §5 shape', () => {
-    assert.ok(seedBlogs.length >= 6);
-    for (const blog of seedBlogs) {
-      assert.equal(typeof blog.id, 'string');
-      assert.ok(blog.title && blog.content && blog.excerpt, 'title/content/excerpt required');
-      assert.equal(blog.slug, slugify(blog.title));
-      assert.equal(typeof blog.author.id, 'string');
-      assert.ok(blog.author.name);
-      assert.ok(!Number.isNaN(Date.parse(blog.createdAt)), 'createdAt must be ISO');
-      assert.ok(!Number.isNaN(Date.parse(blog.updatedAt)), 'updatedAt must be ISO');
-    }
+describe('categories', () => {
+  test('starts with All and contains unique non-empty labels', () => {
+    assert.equal(categories[0], 'All');
+    assert.ok(categories.length >= 5);
+    assert.equal(new Set(categories).size, categories.length);
+    assert.ok(categories.every((c) => typeof c === 'string' && c.trim().length > 0));
   });
 });

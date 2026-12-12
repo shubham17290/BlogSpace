@@ -1,6 +1,6 @@
 # BlogSpace Architecture
 
-## Current state (end of Phase 06 — mutations protected; live valid-token check pending Phase 05 unblock)
+## Current state (end of Phase 07 — frontend integrated with the API)
 
 ```
 ┌─────────────────────────────────────────────────────────┐
@@ -19,7 +19,7 @@
         mock seed data (src/data/blogs.js)
 ```
 
-- Frontend-only CRUD: React state in `App.jsx`, persisted to `localStorage` under `blogspace:blogs` / `blogspace:user`.
+- **Phase 07 integration (implemented):** blogs come from the Express API via `services/blogApi.js` (Bearer token from the Supabase session on mutations; 401 → sign-out; envelope unwrapping; network/server errors normalized). `App.jsx` fetches the list once and patches state from server responses on create/update/delete; global success notices; mock seeds and blog `localStorage` retired. Live-verified: API-backed home (empty + error/retry states) and real signup reaching Supabase's confirmation notice; in-browser authenticated CRUD awaits the confirmation-email click (automated coverage: blogApi unit tests + backend authorization suite). Running the frontend now requires the backend on `VITE_API_BASE_URL` (default `http://localhost:5000/api`).
 - Ownership (author id vs. signed-in user id) is enforced in the UI for Phase 01 learning purposes. **The frontend is not a security boundary** — Phase 06 enforces it on the backend from the verified Supabase token.
 - Non-home routes are lazy-loaded; `LoadingSpinner` is the `Suspense` fallback.
 - **Auth (Phase 05, implemented; live signup blocked — see report):** frontend `services/supabaseClient.js` (publishable key only) + `context/AuthContext.jsx`/`hooks/useAuth.js` (session via `getSession`/`onAuthStateChange`, signup stores `full_name`, confirmation-aware); demo auth deleted. Backend `config/supabase.js` verifies tokens via `auth.getUser(token)` against the Auth server, `middleware/auth.middleware.js` (`createRequireAuth` factory) guards `GET /api/users/me`. User-selected existing project; env in git-ignored `.env.local`/`backend/.env`. Live signup currently fails at the provider (`429 over_email_send_rate_limit` after a transient Auth 526 outage) — automated injected-verifier tests pass (63 backend + 20 frontend), bogus tokens proven rejected live.
@@ -74,6 +74,7 @@ backend/
 | 10 | File storage: load-once index + write-through persistence, rollback on write failure | Reads stay fast and consistent in-process; every mutation persists the full dataset through a serialized queue with temp-file + atomic rename, and a failed write rolls the index back to its pre-mutation snapshot. Trade-off: external edits to `data.json` while the server runs are overwritten by the next mutation (single-process learning app; the file is backend-only by design). |
 | 11 | Backend token verification via `auth.getUser(token)`; publishable key accepted server-side when no secret key is configured | `getUser` always makes a network call to the Auth server and returns the trusted user (vs. trusting local session/JWT contents). `loadConfig` prefers `SUPABASE_SECRET_KEY` when set; the publishable fallback keeps verification working without ever exposing a secret in frontend files. Verifier/middleware are factory-injected so tests never need the network. |
 | 12 | Phase 06: requireAuth on mutations (reads public); author forced from `req.user`, body author stripped | Verification runs before validation (401 beats 400 for anon callers); deriving authorship at the controller edge from the verified identity makes spoofing structurally impossible over HTTP. Service ownership (403) receives the real token user id. Pre-auth transitional blogs (e.g. `anonymous`) become API-non-editable — the secure default. |
+| 13 | Phase 07: server responses patch UI state; 401 handling centralized in blogApi | No optimistic guessing and no refetch storms: the list loads once, mutations apply the returned entity. Centralizing expiry (401 → signOut) in the API layer gives every page identical session-expiry behaviour. Trade-off: the UI now hard-depends on the backend being up (by design — home shows a retry-able error state instead of stale mocks). |
 
 ## Security invariants (all phases)
 

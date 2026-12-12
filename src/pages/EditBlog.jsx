@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import EmptyState from '../components/EmptyState';
 import ErrorMessage from '../components/ErrorMessage';
 import { categories } from '../data/blogs';
-import { isBlogOwner, slugify } from '../utils/blogUtils';
+import { isBlogOwner } from '../utils/blogUtils';
 
 export default function EditBlog({ blogs, user, onUpdate }) {
   const { id } = useParams();
@@ -47,7 +47,7 @@ export default function EditBlog({ blogs, user, onUpdate }) {
 
   const update = (event) => setForm({ ...form, [event.target.name]: event.target.value });
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     if (isSubmitting) return;
     if (!form.title.trim() || !form.content.trim() || !form.category) {
@@ -56,16 +56,22 @@ export default function EditBlog({ blogs, user, onUpdate }) {
     }
 
     setIsSubmitting(true);
-    onUpdate(blog.id, {
-      title: form.title.trim(),
-      slug: slugify(form.title),
-      excerpt: form.excerpt.trim() || `${form.content.trim().slice(0, 140)}…`,
-      content: form.content.trim(),
-      category: form.category,
-      cover: form.cover.trim() || blog.cover,
-      updatedAt: new Date().toISOString(),
-    });
-    navigate(`/blog/${blog.id}`);
+    setError('');
+    try {
+      // Server owns slug/author/timestamps; blank cover/excerpt keep
+      // sensible server-side defaults.
+      await onUpdate(blog.id, {
+        title: form.title.trim(),
+        excerpt: form.excerpt.trim(),
+        content: form.content.trim(),
+        category: form.category,
+        cover: form.cover.trim(),
+      });
+      navigate(`/blog/${blog.id}`);
+    } catch (err) {
+      setError(err.message || 'Failed to save your changes. Please try again.');
+      setIsSubmitting(false);
+    }
   };
 
   return (

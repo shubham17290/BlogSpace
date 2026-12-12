@@ -13,7 +13,7 @@ Source of truth: the master spec (`BLOGSPACE — Complete Full-Stack Blogging Ap
 | 04 | JSON storage via `fs/promises`, atomic writes, write queue | Data survives restarts; concurrent-write safety | ✅ Done |
 | 05 | Supabase Auth (signup/login/logout/session, token verification) | Works end-to-end; invalid/expired tokens rejected | ⚠️ Code + automated tests done; live signup BLOCKED by project email rate limit (after a provider 526 outage) — see implementation report |
 | 06 | Authorization: owner-only edit/delete, 401/403 semantics | Ownership violations rejected by backend | ✅ Done (valid-token live check pending Phase 05 rate-limit unblock) |
-| 07 | Frontend ↔ backend integration | Mock data replaced by API; loading/error/success states | Planned |
+| 07 | Frontend ↔ backend integration | Mock data replaced by API; loading/error/success states | ✅ Done (live in-browser authenticated CRUD pending email-confirmation click) |
 | 08 | Testing & QA | Full workflow: register → login → CRUD → logout → unauthorized attempts | Planned (per-phase checks already applied) |
 | 09 | Deployment & docs | Production builds, env vars, CORS, redirect URLs; JSON-storage limitation documented | Planned |
 

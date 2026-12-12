@@ -3,11 +3,12 @@ import { Link } from 'react-router-dom';
 import BlogList from '../components/BlogList';
 import CategoryFilter from '../components/CategoryFilter';
 import EmptyState from '../components/EmptyState';
+import ErrorMessage from '../components/ErrorMessage';
 import SearchBar from '../components/SearchBar';
 import { categories } from '../data/blogs';
 import { formatDate, getAuthorName, getInitials, getReadTime } from '../utils/blogUtils';
 
-export default function Home({ blogs, user }) {
+export default function Home({ blogs, user, error, onRetry }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
 
@@ -56,12 +57,30 @@ export default function Home({ blogs, user }) {
           <CategoryFilter categories={categories} value={category} onChange={setCategory} />
         </div>
 
-        {filtered.length === 0 ? (
-          <EmptyState title="No stories found" message="Try a different search, or be the first to write about it.">
-            <button type="button" className="btn btn-primary" onClick={clearFilters}>
-              Clear filters
+        {error ? (
+          <div>
+            <ErrorMessage message={error} />
+            <button type="button" className="btn btn-primary" onClick={onRetry}>
+              Try again
             </button>
-          </EmptyState>
+          </div>
+        ) : filtered.length === 0 ? (
+          blogs.length === 0 ? (
+            <EmptyState
+              title="No stories yet"
+              message={user ? 'Be the first to publish a story on BlogSpace.' : 'Sign up to publish the first story on BlogSpace.'}
+            >
+              <Link to={user ? '/create' : '/signup'} className="btn btn-primary">
+                {user ? 'Write the first story' : 'Create your account'}
+              </Link>
+            </EmptyState>
+          ) : (
+            <EmptyState title="No stories found" message="Try a different search, or be the first to write about it.">
+              <button type="button" className="btn btn-primary" onClick={clearFilters}>
+                Clear filters
+              </button>
+            </EmptyState>
+          )
         ) : (
           <>
             {featured && (

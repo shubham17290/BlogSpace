@@ -1,11 +1,15 @@
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import BlogList from '../components/BlogList';
 import EmptyState from '../components/EmptyState';
+import ErrorMessage from '../components/ErrorMessage';
 import { formatDate, getAuthorName, getInitials, getReadTime, isBlogOwner } from '../utils/blogUtils';
 
 export default function BlogDetails({ blogs, user, onDelete }) {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [deleteError, setDeleteError] = useState('');
+  const [isDeleting, setIsDeleting] = useState(false);
   const blog = blogs.find((item) => String(item.id) === id);
 
   if (!blog) {
@@ -24,10 +28,17 @@ export default function BlogDetails({ blogs, user, onDelete }) {
   const isOwner = isBlogOwner(blog, user);
   const related = blogs.filter((item) => item.category === blog.category && item.id !== blog.id).slice(0, 3);
 
-  const handleDelete = () => {
-    if (window.confirm(`Delete "${blog.title}"? This cannot be undone.`)) {
-      onDelete(blog.id);
+  const handleDelete = async () => {
+    if (isDeleting) return;
+    if (!window.confirm(`Delete "${blog.title}"? This cannot be undone.`)) return;
+    setIsDeleting(true);
+    setDeleteError('');
+    try {
+      await onDelete(blog.id);
       navigate('/dashboard');
+    } catch (err) {
+      setDeleteError(err.message || 'Failed to delete this story. Please try again.');
+      setIsDeleting(false);
     }
   };
 
@@ -57,11 +68,12 @@ export default function BlogDetails({ blogs, user, onDelete }) {
             <Link to={`/edit/${blog.id}`} className="btn btn-outline">
               Edit story
             </Link>
-            <button type="button" className="btn btn-danger" onClick={handleDelete}>
-              Delete
+            <button type="button" className="btn btn-danger" onClick={handleDelete} disabled={isDeleting}>
+              {isDeleting ? 'Deleting…' : 'Delete'}
             </button>
           </div>
         )}
+        <ErrorMessage message={deleteError} />
       </header>
 
       {blog.cover && <img className="article-cover" src={blog.cover} alt="" />}

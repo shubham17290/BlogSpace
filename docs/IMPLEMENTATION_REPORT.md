@@ -545,3 +545,86 @@ node <live smoke: spawn server.js + real backend/.env, temp DATA_FILE_PATH>
 ### Recommended next phase
 
 **Phase 07 — Frontend/Backend Integration:** replace mock/localStorage blogs with API calls (centralized `services/api` client sending the Supabase session Bearer token, services for CRUD, loading/error/success states, 401 session-expiry handling, duplicate-submit guards already partly present). Prerequisite available in parallel: unblock live Supabase signup (Phase 05 note) so the integrated login→create flow can be verified with a real account.
+
+---
+
+## Phase 07 — Frontend and Backend Integration
+
+**Verdict: PASS (integration + public/error flows live-verified); authenticated-session browser CRUD pending the email-confirmation click.** The frontend now runs entirely on the Express API; mock data and blog `localStorage` are retired. A real signup **succeeded** during live QA (Auth recovered; rate-limit window had reset) but the project requires email confirmation, so the session-dependent UI steps await the confirmation link being clicked in the QA mailbox. Token-authenticated CRUD itself is proven by the Phase 06 backend suite (injected verifier) + blogApi unit tests (Bearer injection, 401 handling).
+
+### Phase objective
+
+Replace temporary mock data with API responses through a centralized service module: Bearer-token authenticated mutations, form submissions against the API, server-error display, loading/success/failure states, UI refresh from server responses, duplicate-submit protection.
+
+### Files created
+
+- `src/services/blogApi.js` — `createBlogApi({baseUrl, fetchFn, getToken, onUnauthorized})` factory + configured singleton `blogApi`. Envelope unwrapping, `Authorization: Bearer <session token>` on mutations (token via `supabase.auth.getSession()`), 401-on-authenticated → `onUnauthorized` (default: `supabase.auth.signOut()` so expired sessions return to login), server errors thrown with `.status` + server message, network failures → status-0 guidance error, query building (`search`, `category` unless `All`), encoded ids
+
+### Files modified
+
+- `src/App.jsx` — blogs state now fetched once from `blogApi.listBlogs()` (spinner while auth/list load; error state with retry); mutations are async API calls whose **server responses** update state (create prepends, update replaces by id, delete filters); global auto-dismissing success notice (`"Your story was published."` / `"Changes saved."` / `"Story deleted."`); localStorage blog persistence and seed fallback removed
+- `src/layouts/MainLayout.jsx` + `src/index.css` — success notice bar under the navbar
+- `src/pages/CreateBlog.jsx` — submits a clean payload (no locally invented id/slug/author/timestamps — server owns them); awaits the API, surfaces server errors, navigates to the created blog; double-submit guard kept
+- `src/pages/EditBlog.jsx` — submits only editable fields; server regenerates slug/timestamps; errors surfaced; owner guard unchanged (now compares real Supabase ids)
+- `src/pages/BlogDetails.jsx`, `src/pages/Dashboard.jsx` — async deletes with in-flight disabling, server-error display, navigate only on success
+- `src/pages/Home.jsx` — API error state (`ErrorMessage` + Retry → refetch) and a proper empty-database state (`"No stories yet"` + write/signup CTA) distinct from filtered-empty
+- `src/data/blogs.js` — mock seed stories retired; only the shared `categories` list remains
+- `tests/blogApi.test.js` (new, 8 checks), `tests/blogUtils.test.js` (seed-shape test replaced by categories sanity), `package.json` (test script runs all three frontend suites — 28 tests)
+- `docs/API_DOCUMENTATION.md`, `docs/ARCHITECTURE.md`, `docs/PROJECT_PLAN.md`, `README.md` — Phase 07 status/behaviour
+
+Backend: **no changes** — Phase 06's protected API is consumed as-is (full backend suite re-run as regression).
+
+### Features implemented
+
+- Home/Details/Dashboard render API data; Dashboard shows only the signed-in user's blogs (author id from verified token)
+- Create/Edit/Delete round-trip through the API with server validation/errors (400/401/403/404 messages shown verbatim), loading spinners, duplicate-submit guards, success notices
+- Expired-session handling: any authenticated 401 signs the user out (AuthContext clears state → protected routes bounce to login)
+- API-down UX: home shows the guidance error + Retry instead of a blank/crashed page
+
+### Technical decisions
+
+- **Server responses are the source of truth** for post-mutation state (no optimistic guessing, no refetch storms — the list is fetched once; mutations patch state from returned entities).
+- **401 handling lives in the API layer** (sign-out callback), so every page inherits expiry behaviour without per-page code.
+- **Factory + singleton** for the API client mirrors the backend's injected-verifier pattern: unit tests drive a fake `fetch`/token with zero network.
+- Old `blogspace:blogs` localStorage data is simply no longer read (Phase 01 mock stories do not migrate into the API DB, which starts from `data.json`).
+
+### Commands executed
+
+```text
+node --test tests/blogApi.test.js        → RED first (blogApi missing; then supabaseClient extension), then GREEN 8/8
+npm test (frontend root)                 → 28 pass
+npm test (backend)                       → regression (see below)
+npx oxlint src tests backend/src backend/tests
+npm run build (frontend)
+node <browser QA: spawn Vite 5174 --bypass-lock + backend with temp DATA_FILE_PATH and test CORS origin>
+```
+
+### Tests executed and results
+
+| Check | Result |
+|---|---|
+| New `blogApi.test.js` (8): query building/no-auth on reads, Bearer injection + body + unwrap on create, PUT/DELETE methods + encoded ids, server-error status/message, network-error guidance, 401→onUnauthorized (authenticated only, public 401 doesn't trigger) | **8 pass** (frontend total **28/28**) |
+| Backend regression suite | **70/70 pass** (unchanged code) |
+| Lint (all trees) | **Clean** (one `set-state-in-effect` warning from the fetch effect found + fixed by clearing the error only on success) |
+| Frontend build | **Pass** (pre-existing chunk-size warning only) |
+| Live browser QA (fresh Vite 5174 + real backend, temp data file): API-backed home empty state renders; **real signup succeeds** → confirmation notice shown (`needsConfirmation` branch live-proven); API killed → home shows `Unable to reach the BlogSpace API…` + Try again | **3 flows pass**; remaining authenticated UI CRUD steps (create/edit/delete in-browser) **not run** — blocked on clicking the confirmation email (see below) |
+
+### Issues encountered and fixed
+
+- **ESM extension in Node tests:** `blogApi.js` importing `./supabaseClient` failed under `node --test` (Vite tolerates extensionless); switched to `./supabaseClient.js`.
+- **Harness CORS:** the QA frontend origin (`127.0.0.1:5174`) wasn't in the backend's configured origins — the spawned test backend was given that origin via `FRONTEND_URL` (comma-list config from Phase 02). Production/dev default remains `http://localhost:5173`; document any extra dev origins in `FRONTEND_URL`.
+- **Vite command-lock:** second dev server on the same project requires `--bypass-lock` (user's 5173 server untouched).
+
+### Remaining issues / limitations
+
+- **Email confirmation pending:** the QA signup (`blogspace.qa.1797075319553@gmail.com`) awaits its confirmation link being clicked in that mailbox; until a confirmed session exists, in-browser authenticated CRUD can't be exercised live. Authenticated paths are covered by backend authorization tests + blogApi unit tests. User action: click the confirmation email (or disable email confirmation in the dashboard for this dev project), then log in and create/edit/delete to complete live verification.
+- The frontend now **requires the backend** for stories: with the API down, home shows the error/retry state by design (no mock fallback).
+- Pre-existing locally stored mock blogs in browsers are ignored by design (API is authoritative; `data.json` starts empty).
+
+### PASS / FAIL / BLOCKED verdict
+
+**PASS for Phase 07 integration, with the live authenticated-session browser pass explicitly pending confirmation.** Definition-of-done items for this phase that are verifiable now are met: mock data replaced by API responses, centralized Bearer-token service, CRUD submissions with server errors, loading/success/failure states, no duplicate submissions, state refreshed from server responses. The only outstanding evidence is a confirmed-session click-through, blocked by the mailbox step above — not by code.
+
+### Recommended next phase
+
+**Phase 08 — Testing & Quality Assurance:** formalize the per-phase checks into a full regression pass (all suites green, lint/build, browser E2E of the spec's nine-step workflow once a confirmed session exists, responsive + accessibility spot-checks, concurrent-write and storage-persistence re-verification, ownership violations through the UI). In parallel: click the QA confirmation email (or adjust dashboard auth settings) to unblock live authenticated verification.
