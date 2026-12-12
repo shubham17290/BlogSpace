@@ -213,6 +213,16 @@ button, input, textarea, select { font: inherit; }
 }
 .auth-card h1 { margin: 0 0 0.4rem; font-size: 1.9rem; }
 .auth-sub { color: var(--muted); margin: 0 0 1.5rem; }
+.google-btn { gap: 0.65rem; margin-bottom: 0.25rem; }
+.google-btn svg { flex: none; }
+.auth-divider {
+  display: flex; align-items: center; gap: 0.9rem;
+  margin: 1.1rem 0 1.25rem; color: var(--muted);
+  font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+}
+.auth-divider::before, .auth-divider::after {
+  content: ''; flex: 1; height: 1px; background: var(--line);
+}
 .auth-switch { text-align: center; margin-top: 1.25rem; }
 .auth-switch a { color: var(--accent-text); font-weight: 700; }
 .auth-hint { text-align: center; color: var(--muted); font-size: 0.85rem; }

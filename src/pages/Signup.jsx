@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import ErrorMessage from '../components/ErrorMessage';
+import GoogleSignInButton from '../components/GoogleSignInButton';
 import { useAuth } from '../hooks/useAuth';
 
 export default function Signup() {
@@ -67,6 +68,16 @@ export default function Signup() {
             {notice}
           </p>
         )}
+
+        <GoogleSignInButton
+          onError={(message) => {
+            setNotice('');
+            setError(message);
+          }}
+        />
+        <div className="auth-divider" aria-hidden="true">
+          <span>or continue with email</span>
+        </div>
 
         <form onSubmit={handleSubmit} noValidate>
           <label className="field">

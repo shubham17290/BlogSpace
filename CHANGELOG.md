@@ -5,6 +5,17 @@ All notable changes to BlogSpace are documented here. Versions follow
 share one version line (`vX.Y.Z` git tags); the backend package (`backend/`)
 carries its own minor version.
 
+## [1.2.0] — 2026-12-12
+
+Google sign-in (OAuth) alongside email/password.
+
+### Added
+
+- **Continue with Google** button on Login and Signup (`signInWithGoogle`
+  in AuthContext, `GoogleSignInButton` component) — requires enabling the
+  Google provider in the Supabase dashboard with a Google OAuth client
+- Seeded four starter articles in production (BlogSpace Team)
+
 ## [1.1.0] — 2026-12-12
 
 Theme system + fully live production deployment (frontend **and** backend).

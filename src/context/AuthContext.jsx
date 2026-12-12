@@ -64,6 +64,17 @@ export function AuthProvider({ children }) {
     return { user: mapSupabaseUser(data.user) };
   }, []);
 
+  const signInWithGoogle = useCallback(async () => {
+    if (!supabase) return { error: NOT_CONFIGURED };
+    // Full-page redirect to Google; Supabase returns the user to the site
+    // origin with a session, which onAuthStateChange above then picks up.
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: window.location.origin },
+    });
+    return { error: error?.message ?? null };
+  }, []);
+
   const signOut = useCallback(async () => {
     if (!supabase) return { error: NOT_CONFIGURED };
     const { error } = await supabase.auth.signOut();
@@ -77,6 +88,7 @@ export function AuthProvider({ children }) {
     isSupabaseConfigured,
     signUp,
     signIn,
+    signInWithGoogle,
     signOut,
   };
 
