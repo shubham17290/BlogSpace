@@ -1,6 +1,7 @@
 import { Feather, LayoutDashboard, PenLine } from 'lucide-react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { getInitials } from '../utils/blogUtils';
+import ThemeToggle from './ThemeToggle';
 
 const linkClass = ({ isActive }) => (isActive ? 'nav-link active' : 'nav-link');
 
@@ -39,6 +40,7 @@ export default function Navbar({ user, onLogout }) {
         </nav>
 
         <div className="nav-actions">
+          <ThemeToggle />
           {user ? (
             <>
               <span className="nav-user" title={user.email}>

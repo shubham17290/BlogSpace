@@ -1,13 +1,13 @@
 {
   "name": "blogspace-backend",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "BlogSpace Express API (Phase 02 foundation)",
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test tests/backend.test.js tests/blog.test.js tests/storage.test.js tests/auth.test.js tests/authorization.test.js tests/qa-gaps.test.js tests/serverShutdown.test.js"
+    "test": "node --test tests/backend.test.js tests/blog.test.js tests/storage.test.js tests/supabaseStorage.test.js tests/auth.test.js tests/authorization.test.js tests/qa-gaps.test.js tests/serverShutdown.test.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

@@ -36,6 +36,10 @@ export function loadConfig(env = process.env) {
     frontendOrigins: parseOrigins(env.FRONTEND_URL),
     // Phase 04 JSON storage file; override with an absolute DATA_FILE_PATH in tests/ops.
     dataFilePath: env.DATA_FILE_PATH?.trim() || DEFAULT_DATA_FILE,
+    // Storage driver: 'file' (local dev default, dataFilePath above) or
+    // 'supabase' (serverless/production: public.blogspace_blogs table via
+    // the secret key). Anything else falls back to 'file'.
+    storageDriver: env.BLOG_STORAGE?.trim().toLowerCase() === 'supabase' ? 'supabase' : 'file',
     supabaseUrl: env.SUPABASE_URL?.trim() || '',
     supabaseSecretKey: env.SUPABASE_SECRET_KEY?.trim() || '',
     supabasePublishableKey: env.SUPABASE_PUBLISHABLE_KEY?.trim() || '',
@@ -43,5 +47,10 @@ export function loadConfig(env = process.env) {
     // set, otherwise the publishable key (auth.getUser works with either;
     // a secret key must never leave the server).
     supabaseKey: env.SUPABASE_SECRET_KEY?.trim() || env.SUPABASE_PUBLISHABLE_KEY?.trim() || '',
+    // Dedicated storage account for BLOG_STORAGE=supabase when no secret
+    // key is available: the client signs in with these server-side-only
+    // credentials and RLS restricts table writes to this account's email.
+    supabaseStorageEmail: env.SUPABASE_STORAGE_EMAIL?.trim() || '',
+    supabaseStoragePassword: env.SUPABASE_STORAGE_PASSWORD?.trim() || '',
   };
 }

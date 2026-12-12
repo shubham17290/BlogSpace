@@ -9,6 +9,7 @@ import healthRoutes from './routes/health.routes.js';
 import { createUserRouter } from './routes/user.routes.js';
 import { createBlogService } from './services/blog.service.js';
 import { createFileStorage } from './utils/fileStorage.js';
+import { createSupabaseStorage } from './utils/supabaseStorage.js';
 
 /**
  * Builds the Express app without listening, so tests can bind an
@@ -23,10 +24,20 @@ export function createApp(overrides = {}) {
   const config = { ...loadConfig(), ...overrides };
 
   // Phase 04: blogs persist to dataFilePath (default backend/data/data.json).
+  // Production/serverless sets BLOG_STORAGE=supabase to persist to the
+  // blogspace_blogs Postgres table instead (no writable disk needed).
   // Tests inject `blogService` (or `storage`) bound to a temp file.
+  const defaultStorage =
+    config.storageDriver === 'supabase'
+      ? createSupabaseStorage({
+          supabaseUrl: config.supabaseUrl,
+          supabaseKey: config.supabaseKey,
+          storageEmail: config.supabaseStorageEmail,
+          storagePassword: config.supabaseStoragePassword,
+        })
+      : createFileStorage(config.dataFilePath);
   const blogService =
-    overrides.blogService ??
-    createBlogService(overrides.storage ?? createFileStorage(config.dataFilePath));
+    overrides.blogService ?? createBlogService(overrides.storage ?? defaultStorage);
 
   const app = express();
   app.locals.nodeEnv = config.nodeEnv;

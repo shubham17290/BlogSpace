@@ -1,8 +1,8 @@
 # BlogSpace — Blogging Application
 
-A full-stack blogging app built phase by phase: **React + Vite** frontend, **Node.js + Express** REST API with JSON-file storage, and **Supabase Auth** (JWT verified on the backend).
+A full-stack blogging app built phase by phase: **React + Vite** frontend, **Node.js + Express** REST API (JSON-file storage locally, **Supabase Postgres** in production), and **Supabase Auth** (JWT verified on the backend).
 
-> **Current status: Phase 09 complete** — all phases implemented. **Frontend is live:** https://blogspace-rouge.vercel.app (Vercel). Backend is prepared for Render with persistent disk (`render.yaml` + `docs/DEPLOYMENT.md` — deploy steps there; until it's live the deployed frontend shows the API error/retry state by design). Backend 77 tests + frontend 28 tests pass. Remaining live item: click the QA confirmation email, then log in and create/edit/delete end-to-end in the browser. See `docs/IMPLEMENTATION_REPORT.md`.
+> **Current status: v1.1.0 — fully live** 🎉 **Frontend:** https://blogspace-rouge.vercel.app · **API:** https://blogspace-api.vercel.app/api (Vercel Serverless + Supabase Postgres storage). Create/read/delete verified end-to-end in production. Backend 90 tests + frontend 34 tests pass. See `CHANGELOG.md` for release notes and `docs/IMPLEMENTATION_REPORT.md` for phase history.
 
 ## Run
 
@@ -13,7 +13,7 @@ npm install
 npm run dev        # http://localhost:5173
 ```
 
-Backend (`backend/`):
+Backend (`backend/`), or from the repo root with `npm run api` / `npm run api:dev`:
 
 ```bash
 cd backend
@@ -24,15 +24,15 @@ npm run dev        # http://localhost:5000 — GET /api/health
 
 Copy `backend/.env.example` to `backend/.env` to override `PORT` / `FRONTEND_URL`. Never commit a real `.env`. The frontend needs **both** servers running (it loads stories from the API; with the backend down the home page shows a retry-able error state). Frontend env comes from `.env.local` (`VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` — see `.env.example`); restart Vite after changing env files.
 
-**Production:** frontend on Vercel (https://blogspace-rouge.vercel.app), backend on Render — full runbook in `docs/DEPLOYMENT.md`.
+**Production:** frontend on Vercel (https://blogspace-rouge.vercel.app) calling the API on Vercel Serverless (https://blogspace-api.vercel.app/api) backed by the Supabase Postgres table `blogspace_blogs` — see `docs/DEPLOYMENT.md`.
 
 ## Checks
 
 ```bash
-npm test           # frontend: blog utilities + Supabase client mapping + API service (28 tests)
+npm test           # frontend: blog utilities + Supabase client mapping + API service + theme (34 tests)
 npm run lint       # oxlint (frontend root and backend/src both clean)
 npm run build      # frontend production build
-cd backend && npm test   # backend: unit + HTTP + storage + auth/authorization + QA-gap/shutdown tests (79 tests, 1 Windows-skipped)
+cd backend && npm test   # backend: unit + HTTP + storage (file + Supabase) + auth/authorization + QA-gap/shutdown tests (91 tests, 1 Windows-skipped)
 ```
 
 ## Features (Phase 01)
@@ -44,11 +44,12 @@ cd backend && npm test   # backend: unit + HTTP + storage + auth/authorization +
 - **Dashboard** (`/dashboard`, protected) — your profile, your stories, view/edit/delete, create shortcut, empty state
 - **Login / Signup** (`/login`, `/signup`) — **Supabase Auth** (Phase 05; see status note below)
 - **Not found** — dedicated 404 page for unknown routes
-- Stories are served by the API and persisted in `backend/data/data.json`; the Supabase session persists via supabase-js
+- **Theme toggle** (navbar, every page) — light / dark / system, persisted in `localStorage`, System follows the OS live, no flash on load
+- Stories are served by the API and persisted in `backend/data/data.json` locally or the Supabase Postgres table `blogspace_blogs` in production (`BLOG_STORAGE`); the Supabase session persists via supabase-js
 
 ### Supabase Auth status (Phase 05)
 
-Auth is fully implemented (frontend client + `AuthContext`/`useAuth`, backend `auth.getUser` verification, `GET /api/users/me`) and automated tests pass. **Live signup is currently blocked by the chosen project's email rate limit** (429 after a transient provider 526 outage) — see `docs/IMPLEMENTATION_REPORT.md` for evidence and the dashboard steps to unblock. Frontend uses only the publishable key (`.env.local`, git-ignored); the backend verifies tokens server-side and never trusts client-supplied user IDs (mandatory on blog mutations from Phase 06).
+Auth is fully implemented (frontend client + `AuthContext`/`useAuth`, backend `auth.getUser` verification, `GET /api/users/me`) and automated tests pass. Live signup works (subject to Supabase's transient provider rate limits) and production create/read/list/delete was verified end-to-end against the deployed API and database. Frontend uses only the publishable key (`.env.local`, git-ignored); the backend verifies tokens server-side and never trusts client-supplied user IDs (mandatory on blog mutations from Phase 06).
 
 ## Blog data shape (spec §5)
 
@@ -75,13 +76,13 @@ src/
 ├── assets/            (drop images here)
 ├── components/
 │   ├── Navbar.jsx / Footer.jsx / BlogCard.jsx / BlogList.jsx
-│   ├── SearchBar.jsx / CategoryFilter.jsx
+│   ├── SearchBar.jsx / CategoryFilter.jsx / ThemeToggle.jsx
 │   ├── EmptyState.jsx / ErrorMessage.jsx / LoadingSpinner.jsx
 │   └── ProtectedRoute.jsx
-├── context/           (AuthContext.jsx provider + authContext.js — Phase 05)
+├── context/           (AuthContext.jsx + ThemeContext.jsx providers, authContext.js / themeContext.js)
 ├── data/
 │   └── blogs.js       (shared category list; blog records come from the API)
-├── hooks/             (useAuth.js — Phase 05)
+├── hooks/             (useAuth.js — Phase 05; useTheme.js — Phase 10)
 ├── layouts/
 │   └── MainLayout.jsx
 ├── pages/
@@ -97,8 +98,12 @@ src/
 └── index.css
 tests/
 ├── blogUtils.test.js
-└── supabaseClient.test.js
+├── supabaseClient.test.js
+├── blogApi.test.js
+└── theme.test.js
 backend/
+├── api/index.js             (Vercel Serverless entrypoint — Phase 10)
+├── vercel.json              (/api/* rewrite → api/index.js — Phase 10)
 ├── src/
 │   ├── config/env.js            (PORT, NODE_ENV, FRONTEND_URL, DATA_FILE_PATH, Supabase keys)
 │   ├── config/supabase.js       (server client + auth.getUser token verification)
@@ -113,11 +118,13 @@ backend/
 │   ├── utils/apiResponse.js     ({success, message, data} envelope)
 │   ├── utils/ApiError.js / slugify.js
 │   ├── utils/fileStorage.js     (data.json: serialized writes, atomic rename)
+│   ├── utils/supabaseStorage.js (Postgres adapter: public.blogspace_blogs — Phase 10)
 │   ├── app.js                   (createApp factory; routes mount here)
 │   └── server.js                (entry point; npm start / npm run dev)
 ├── tests/backend.test.js        (foundation checks incl. real HTTP)
 ├── tests/blog.test.js           (blog service + HTTP CRUD checks)
 ├── tests/storage.test.js        (file storage, restart persistence, concurrency)
+├── tests/supabaseStorage.test.js (Supabase adapter mapping, storage-account sign-in)
 ├── tests/auth.test.js           (token verification, requireAuth, /users/me)
 ├── tests/authorization.test.js  (protected mutations, ownership, author spoofing)
 ├── tests/qa-gaps.test.js        (Phase 08 edge cases: empty bodies, bad types, combined filters)
@@ -151,5 +158,6 @@ Copy `.env.example` to `.env` when later phases need it. Real `.env` files are g
 | 07 | Frontend ↔ backend integration | ✅ Done (in-browser authenticated CRUD pending confirmation click) |
 | 08 | Testing & QA | ✅ Done (confirmed-session live click-through pending email click) |
 | 09 | Deployment & documentation | ✅ Frontend live on Vercel; backend blueprint+guide for Render (see `docs/DEPLOYMENT.md`) |
+| 10 | Theme toggle + production backend | ✅ Light/dark/system theme (all pages); backend live on Vercel Serverless with Supabase Postgres storage — v1.1.0 |
 
-**Storage limitation (from the spec):** JSON-file storage is for local learning. Many cloud hosts use ephemeral filesystems, so production deployment (Phase 09) needs persistent disk or a real database — a local `data.json` will not survive redeploys.
+**Storage note:** JSON-file storage (`backend/data/data.json`) is for local development. Production runs on serverless hosting with an ephemeral filesystem, so blogs persist in the Supabase Postgres table `public.blogspace_blogs` instead (`BLOG_STORAGE=supabase`; RLS: public read, writes only from the dedicated storage account).

@@ -4,7 +4,7 @@ import { slugify } from '../utils/slugify.js';
 
 // Blog service (Phases 03–04).
 //
-// Storage seam: the service keeps an in-memory index loaded once from a
+// Storage seam: the service keeps an in-memory index refreshed from a
 // storage adapter ({ readAll, writeAll }) and persists every mutation
 // through it. Production wiring passes the JSON file storage
 // (utils/fileStorage.js, backend/data/data.json); unit tests use the
@@ -91,20 +91,21 @@ function normalizeStoredBlog(record) {
 
 export function createBlogService(storage = createMemoryStorage()) {
   const store = new Map();
-  let loaded = false;
-  let loadingPromise = null;
 
-  async function ensureLoaded() {
-    if (loaded) return;
-    loadingPromise ??= (async () => {
-      const records = await storage.readAll();
-      for (const record of records) {
-        const blog = normalizeStoredBlog(record);
-        if (blog) store.set(blog.id, blog);
-      }
-      loaded = true;
-    })();
-    await loadingPromise;
+  // Reload from storage at the start of every operation. A load-once index
+  // is correct for a single long-lived process (JSON file mode), but on
+  // serverless hosting each warm instance would keep serving its stale
+  // snapshot after another instance writes. The dataset is small, so a
+  // full reload per operation is the correct trade-off here.
+  async function refreshFromStorage() {
+    const records = await storage.readAll();
+    const next = new Map();
+    for (const record of records) {
+      const blog = normalizeStoredBlog(record);
+      if (blog) next.set(blog.id, blog);
+    }
+    store.clear();
+    for (const [id, blog] of next) store.set(id, blog);
   }
 
   /** Persist the current index; restore the snapshot if the write fails. */
@@ -140,10 +141,20 @@ export function createBlogService(storage = createMemoryStorage()) {
     return blog;
   }
 
-  return {
+  // Serialize operations per instance: refresh → mutate → persist must be
+  // atomic locally, otherwise concurrent creates on this instance would
+  // each reload before the others persist and overwrite each other.
+  let operationQueue = Promise.resolve();
+  function runExclusive(operation) {
+    const task = operationQueue.then(operation, operation);
+    operationQueue = task.catch(() => {});
+    return task;
+  }
+
+  const operations = {
     /** All blogs in insertion order, with optional search/category filters. */
     async list({ search, category } = {}) {
-      await ensureLoaded();
+      await refreshFromStorage();
       let blogs = [...store.values()];
 
       const categoryNeedle = typeof category === 'string' ? category.trim().toLowerCase() : '';
@@ -165,12 +176,12 @@ export function createBlogService(storage = createMemoryStorage()) {
     },
 
     async getById(id) {
-      await ensureLoaded();
+      await refreshFromStorage();
       return cloneBlog(findOrThrow(id));
     },
 
     async create(input = {}) {
-      await ensureLoaded();
+      await refreshFromStorage();
       const title = cleanRequiredString(input.title, 'title');
       const content = cleanRequiredString(input.content, 'content');
       const category = cleanRequiredString(input.category, 'category');
@@ -212,7 +223,7 @@ export function createBlogService(storage = createMemoryStorage()) {
      * (uniquely) when the title changes.
      */
     async update(id, changes = {}, userId = null) {
-      await ensureLoaded();
+      await refreshFromStorage();
       const existing = findOrThrow(id);
       assertOwnership(existing, userId);
 
@@ -244,7 +255,7 @@ export function createBlogService(storage = createMemoryStorage()) {
     },
 
     async remove(id, userId = null) {
-      await ensureLoaded();
+      await refreshFromStorage();
       const existing = findOrThrow(id);
       assertOwnership(existing, userId);
 
@@ -257,9 +268,16 @@ export function createBlogService(storage = createMemoryStorage()) {
     /** Test/maintenance helper: clear memory and persist the empty dataset. */
     async reset() {
       store.clear();
-      loaded = true;
-      loadingPromise = null;
       await storage.writeAll([]);
     },
+  };
+
+  return {
+    list: (...args) => runExclusive(() => operations.list(...args)),
+    getById: (...args) => runExclusive(() => operations.getById(...args)),
+    create: (...args) => runExclusive(() => operations.create(...args)),
+    update: (...args) => runExclusive(() => operations.update(...args)),
+    remove: (...args) => runExclusive(() => operations.remove(...args)),
+    reset: (...args) => runExclusive(() => operations.reset(...args)),
   };
 }

@@ -1,0 +1,41 @@
+# Changelog
+
+All notable changes to BlogSpace are documented here. Versions follow
+[Semantic Versioning](https://semver.org/): frontend and repository releases
+share one version line (`vX.Y.Z` git tags); the backend package (`backend/`)
+carries its own minor version.
+
+## [1.1.0] — 2026-12-12
+
+Theme system + fully live production deployment (frontend **and** backend).
+
+### Added
+
+- **Theme toggle (light / dark / system)** in the navbar on every page:
+  persisted preference, follows the OS color scheme live in System mode,
+  no-flash pre-paint script, `color-scheme` aware native controls
+  (`src/context/ThemeContext.jsx`, `src/components/ThemeToggle.jsx`)
+- **Production backend on Vercel Serverless** (`blogspace-api.vercel.app`):
+  single `backend/api/index.js` function behind a `/api/*` rewrite
+- **Supabase Postgres storage** (`public.blogspace_blogs`): RLS locked down —
+  public read, writes only from a dedicated storage account; the JSON file
+  remains the local-dev default (`BLOG_STORAGE=file|supabase`)
+
+### Fixed
+
+- Stale in-memory index on serverless instances: the blog service now
+  refreshes from storage per operation (serialized locally), so reads are
+  correct across instances
+- Deep API routes (`/api/blogs/:id`) with Vercel catch-all routing
+
+### Verified
+
+- Live end-to-end: create → read → list → delete against production
+- Backend 90 tests pass (1 skipped), frontend 34 tests pass, lint clean
+
+## [1.0.0] — 2026-12-12 (baseline)
+
+Phases 00–09: React + Vite frontend, Express REST API with JSON-file
+storage, Supabase Auth with backend token verification and owner-only
+mutations, frontend↔backend integration, QA pass, and the frontend deployed
+to Vercel (`blogspace-rouge.vercel.app`).
