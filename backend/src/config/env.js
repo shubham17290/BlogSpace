@@ -1,10 +1,14 @@
 // Environment configuration for the BlogSpace API.
 // `dotenv/config` loads backend/.env (if present) into process.env before
 // loadConfig() runs. Tests pass an explicit env object instead.
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import 'dotenv/config';
 
 const DEFAULT_PORT = 5000;
 const DEFAULT_FRONTEND_ORIGINS = ['http://localhost:5173'];
+const BACKEND_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const DEFAULT_DATA_FILE = path.join(BACKEND_ROOT, 'data', 'data.json');
 
 function parsePort(value) {
   const port = Number.parseInt(value, 10);
@@ -30,6 +34,8 @@ export function loadConfig(env = process.env) {
     port: parsePort(env.PORT),
     nodeEnv: env.NODE_ENV?.trim() || 'development',
     frontendOrigins: parseOrigins(env.FRONTEND_URL),
+    // Phase 04 JSON storage file; override with an absolute DATA_FILE_PATH in tests/ops.
+    dataFilePath: env.DATA_FILE_PATH?.trim() || DEFAULT_DATA_FILE,
     supabaseUrl: env.SUPABASE_URL?.trim() || '',
     supabaseSecretKey: env.SUPABASE_SECRET_KEY?.trim() || '',
   };

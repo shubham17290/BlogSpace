@@ -4,6 +4,8 @@ import { loadConfig } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware.js';
 import blogRoutes from './routes/blog.routes.js';
 import healthRoutes from './routes/health.routes.js';
+import { createBlogService } from './services/blog.service.js';
+import { createFileStorage } from './utils/fileStorage.js';
 
 /**
  * Builds the Express app without listening, so tests can bind an
@@ -16,8 +18,15 @@ import healthRoutes from './routes/health.routes.js';
 export function createApp(overrides = {}) {
   const config = { ...loadConfig(), ...overrides };
 
+  // Phase 04: blogs persist to dataFilePath (default backend/data/data.json).
+  // Tests inject `blogService` (or `storage`) bound to a temp file.
+  const blogService =
+    overrides.blogService ??
+    createBlogService(overrides.storage ?? createFileStorage(config.dataFilePath));
+
   const app = express();
   app.locals.nodeEnv = config.nodeEnv;
+  app.locals.blogService = blogService;
   app.disable('x-powered-by');
 
   app.use(cors({ origin: config.frontendOrigins }));

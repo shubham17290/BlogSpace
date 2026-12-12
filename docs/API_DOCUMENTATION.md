@@ -1,6 +1,6 @@
 # BlogSpace API Documentation
 
-> **Status: Phases 02–03 implemented** (health + blog CRUD, verified by automated tests and a live-server smoke test). Auth/user endpoints land in Phases 05–06. Anything below marked planned does not exist until its phase report says so.
+> **Status: Phases 02–04 implemented** (health + blog CRUD persisted to `backend/data/data.json`, verified by automated tests incl. concurrent writes and a live restart smoke test). Auth/user endpoints land in Phases 05–06. Anything below marked planned does not exist until its phase report says so.
 
 Base URL (development): `http://localhost:5000/api`
 
@@ -44,7 +44,7 @@ Phase 03 runs **without authentication** (auth is Phase 05, authorization Phase 
 
 - `POST /blogs` accepts `author` from the request body (or defaults to `{ "id": "anonymous", "name": "Anonymous" }`). Phase 06 derives the author **only** from the verified Supabase token and ignores client-supplied author data — never trust it for security decisions.
 - The service layer already enforces ownership when a user id is supplied (`403 "You do not own this blog"`); controllers pass `req.user?.id`, which is `null` until auth middleware exists. Phase 06 mounts auth on mutations and these checks become mandatory.
-- Blogs live in an in-memory store behind the async service interface until Phase 04 swaps in `data.json` persistence. Restarting the server currently clears all blogs.
+- Blogs persist to `backend/data/data.json` (`{ "blogs": [...] }`, Phase 04) behind the async service interface and survive restarts. Storage path overridable via `DATA_FILE_PATH`. Writes are serialized and atomic (temp file + rename); a corrupted data file surfaces as a loud `500` instead of silently discarding data. Note the spec's deployment limitation: JSON-file storage suits local development — production hosts with ephemeral filesystems need persistent disk/a database (Phase 09).
 
 ## Planned endpoints (protected)
 

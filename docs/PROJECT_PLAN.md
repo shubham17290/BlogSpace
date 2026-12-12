@@ -10,7 +10,7 @@ Source of truth: the master spec (`BLOGSPACE — Complete Full-Stack Blogging Ap
 | 01 | React frontend foundation, mock data, frontend-only CRUD | No broken routes, no console errors, responsive, forms accept input | ✅ Done |
 | 02 | Express backend foundation (`GET /api/health`, CORS, error handling) | Health endpoint works; 404s consistent | ✅ Done |
 | 03 | REST CRUD (`GET/POST/PUT/DELETE /api/blogs[/:id]`) | Every endpoint tested independently (Postman/curl) | ✅ Done (in-memory store; `data.json` is Phase 04, auth Phase 05/06) |
-| 04 | JSON storage via `fs/promises`, atomic writes, write queue | Data survives restarts; concurrent-write safety | Planned |
+| 04 | JSON storage via `fs/promises`, atomic writes, write queue | Data survives restarts; concurrent-write safety | ✅ Done |
 | 05 | Supabase Auth (signup/login/logout/session, token verification) | Works end-to-end; invalid/expired tokens rejected | Planned |
 | 06 | Authorization: owner-only edit/delete, 401/403 semantics | Ownership violations rejected by backend | Planned |
 | 07 | Frontend ↔ backend integration | Mock data replaced by API; loading/error/success states | Planned |

@@ -2,7 +2,7 @@
 
 A full-stack blogging app built phase by phase: **React + Vite** frontend, **Node.js + Express** REST API with JSON-file storage, and **Supabase Auth** (JWT verified on the backend).
 
-> **Current status: Phase 03 complete** — React frontend (mock data, frontend-only CRUD) plus the Express backend with blog CRUD (`/api/blogs`), health check, CORS, and consistent error envelopes. Blogs are stored in memory for now; `data.json` persistence (Phase 04) and Supabase Auth (Phase 05) are next. See `docs/IMPLEMENTATION_REPORT.md` and `docs/API_DOCUMENTATION.md`.
+> **Current status: Phase 04 complete** — React frontend (mock data, frontend-only CRUD) plus the Express backend with blog CRUD (`/api/blogs`) persisted to `backend/data/data.json`, health check, CORS, and consistent error envelopes. Supabase Auth (Phase 05) is next. See `docs/IMPLEMENTATION_REPORT.md` and `docs/API_DOCUMENTATION.md`.
 
 ## Run
 
@@ -30,7 +30,7 @@ Copy `backend/.env.example` to `backend/.env` to override `PORT` / `FRONTEND_URL
 npm test           # frontend: blog utilities + seed data shape (node:test, no extra deps)
 npm run lint       # oxlint (frontend root and backend/src both clean)
 npm run build      # frontend production build
-cd backend && npm test   # backend unit + HTTP integration tests (36 tests)
+cd backend && npm test   # backend unit + HTTP integration + storage tests (49 tests)
 ```
 
 ## Features (Phase 01)
@@ -102,13 +102,16 @@ backend/
 │   ├── middleware/validate.middleware.js
 │   ├── routes/health.routes.js  (GET /api/health)
 │   ├── routes/blog.routes.js    (GET/POST /api/blogs, GET/PUT/DELETE /api/blogs/:id)
-│   ├── services/blog.service.js (CRUD, slugs, search/filter; in-memory until Phase 04)
+│   ├── services/blog.service.js (CRUD, slugs, search/filter; storage-backed)
 │   ├── utils/apiResponse.js     ({success, message, data} envelope)
 │   ├── utils/ApiError.js / slugify.js
+│   ├── utils/fileStorage.js     (data.json: serialized writes, atomic rename)
 │   ├── app.js                   (createApp factory; routes mount here)
 │   └── server.js                (entry point; npm start / npm run dev)
 ├── tests/backend.test.js        (foundation checks incl. real HTTP)
 ├── tests/blog.test.js           (blog service + HTTP CRUD checks)
+├── tests/storage.test.js        (file storage, restart persistence, concurrency)
+├── data/data.json               ({ "blogs": [...] } — backend-only, never served to the frontend)
 ├── .env.example
 └── package.json
 docs/
@@ -132,7 +135,7 @@ Copy `.env.example` to `.env` when later phases need it. Real `.env` files are g
 | 01 | React frontend foundation (mock data) | ✅ Done |
 | 02 | Node.js + Express backend foundation | ✅ Done |
 | 03 | REST API CRUD | ✅ Done (in-memory; persistence Phase 04) |
-| 04 | JSON file storage (`fs/promises`) | Planned |
+| 04 | JSON file storage (`fs/promises`) | ✅ Done |
 | 05 | Supabase authentication | Planned |
 | 06 | Authorization & protected CRUD | Planned |
 | 07 | Frontend ↔ backend integration | Planned |

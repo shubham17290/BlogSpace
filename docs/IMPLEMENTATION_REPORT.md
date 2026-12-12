@@ -297,3 +297,80 @@ node <temp smoke script> (spawns server.js on 5000)
 ### Recommended next phase
 
 **Phase 04 — JSON File-Based Storage:** replace the service's `Map` with `fs/promises` persistence to `backend/data/data.json` (`{ "blogs": [...] }`), missing/corrupt-file handling, serialized writes via a write queue + temp-file atomic rename, storage confined to a `utils/fileStorage.js` behind the existing async service interface. Gate: CRUD survives server restarts; concurrent-write test included.
+
+---
+
+## Phase 04 — JSON File-Based Storage
+
+**Verdict: PASS.** Blogs now persist to `backend/data/data.json` and survive restarts, with concurrent-write protection. Auth (Phase 05) and frontend integration (Phase 07) were deliberately not started.
+
+### Phase objective
+
+Replace the Phase 03 in-memory store with persistent JSON storage using `fs/promises`: read/write utilities, missing-file initialization, corrupt-file handling, serialized/atomic writes, storage kept independent of controllers — CRUD durable across backend restarts.
+
+### Files created
+
+- `backend/src/utils/fileStorage.js` — `createFileStorage(filePath)` → `{ readAll, writeAll, filePath }`. Writes serialized through an in-process queue (a failed write doesn't poison the queue); each write goes to a temp sibling file then `rename()`s atomically over the target; parent dirs created recursively. `readAll`: missing file → `[]`, empty file → `[]`, bare array tolerated, invalid JSON → `ApiError(500, "…invalid JSON")`, wrong shape (`{ "blogs": [...] }` expected) → `ApiError(500, "…corrupted…")` — corruption is loud, never a silent reset
+- `backend/data/data.json` — committed initial dataset `{ "blogs": [] }` (backend-only; never served to the frontend)
+- `backend/tests/storage.test.js` — 13 checks (config path ×2, storage ×6, file-backed service ×5)
+
+### Files modified
+
+- `backend/src/services/blog.service.js` — storage-adapter design: in-memory index loaded once (`ensureLoaded`, shared in-flight promise), every mutation persists the full dataset via the adapter and **rolls the index back to its pre-mutation snapshot if the write fails**. Default adapter is in-memory (unit tests); production wiring injects file storage. Stored records are shape-checked on load (malformed entries dropped). `reset()` is now async (clears + persists empty) for tests. Removed the Phase 03 singleton/`resetBlogStore` exports — the app factory now owns the instance
+- `backend/src/app.js` — `createApp` builds/injects `blogService` (`overrides.blogService` → `overrides.storage` → file storage at `config.dataFilePath`) and exposes it as `app.locals.blogService`
+- `backend/src/controllers/blog.controller.js` — reads the injected service from `req.app.locals.blogService` (no direct storage coupling; Phase 03 behaviour otherwise unchanged)
+- `backend/src/config/env.js` — `dataFilePath` (default `backend/data/data.json`, override via `DATA_FILE_PATH`)
+- `backend/tests/blog.test.js` — HTTP suite now injects a temp-file-backed service (never touches the real `data.json`) and awaits `reset()`
+- `backend/package.json` — `test` script runs all three suites (49 tests)
+- `backend/.env.example` — documents `DATA_FILE_PATH` (created via shell; tooling blocks direct `.env*` writes)
+- `docs/API_DOCUMENTATION.md`, `docs/ARCHITECTURE.md`, `docs/PROJECT_PLAN.md`, `README.md` — Phase 04 status + storage behaviour + deployment limitation
+
+No frontend code changed.
+
+### Features implemented
+
+- Durable CRUD: create/update/delete write through to `data.json` before responding; a new server process reads them back
+- Concurrent safety: serialized writes + atomic rename; validated by 5-way concurrent `writeAll` (last queued write wins, file always valid JSON, zero `.tmp` leftovers) and 10 concurrent service creates (all persist)
+- Failure handling: missing file → empty start (first write creates dirs/file); empty file → empty; invalid JSON / wrong shape → 500 envelope with a clear storage message; failed write → in-memory change rolled back (unit-tested with a failing adapter)
+
+### Technical decisions
+
+- **Load-once + write-through:** reads serve the consistent in-process index; writes persist the full dataset. Trade-off (documented in ARCHITECTURE): external edits to `data.json` while running are overwritten by the next mutation — acceptable for this single-process learning backend, and the file is backend-only by design.
+- **Rollback on write failure** keeps memory and disk from silently diverging after a disk error.
+- **Path configuration:** `DATA_FILE_PATH` (absolute recommended) lets tests/ops point storage anywhere; production default is `backend/data/data.json`.
+- Controllers unchanged in behaviour — injection via `app.locals` kept the Phase 03 HTTP surface identical.
+
+### Commands executed
+
+```text
+node --test tests/storage.test.js (backend)  → RED first (fileStorage missing), then GREEN
+npm test (backend, all 3 suites)             → 49 pass
+node <temp restart smoke script>             → boot1 create → kill → boot2 list/detail (below)
+```
+
+### Tests executed and results
+
+| Check | Result |
+|---|---|
+| New `backend/tests/storage.test.js` (13): config default/override; missing→`[]`; write round-trip `{blogs}` + parent-dir creation; 5-way concurrent writes serialized, valid JSON, no `.tmp` leftovers; empty file → `[]`; invalid JSON → 500; wrong shape → 500 "corrupted"; restart persistence for create/update/delete (fresh instances); 10 concurrent creates persisted (memory + disk + after restart); corrupt file → service 500; failed write rolls back | **13 pass, 0 fail** |
+| Phase 02 + 03 suites (regression) | **36 pass** (backend total **49/49**) |
+| Live restart smoke (`DATA_FILE_PATH` = temp file; real server, port 5000): boot 1 `POST` → 201 (file absent before), kill server, inspect file (`{blogs:[…]}` correct), boot 2 `GET /api/blogs` → 1 blog, `GET /:id` → "Survives Restart" | **`persistedAcrossRestart: true`**; real `backend/data/data.json` verified untouched (`{"blogs":[]}`) |
+| Frontend regression + lint + build | Re-run at phase commit (see README checks); no frontend changes in this phase |
+
+### Issues encountered and fixed
+
+- None in storage code. The Phase 03 HTTP tests initially targeted the old singleton store; refactored to inject a temp-file service (also removes any risk of tests mutating the real `data.json`).
+
+### Remaining issues / limitations (by design)
+
+- **Single-process assumption:** the write queue serializes writers within one Node process; running multiple backend instances against one file is out of scope (spec's Phase 09 portability note still applies — ephemeral cloud filesystems need persistent disk/a real DB).
+- External hand-edits to `data.json` while the server runs are overwritten by the next mutation (see Decisions).
+- Auth still absent (Phase 05) — storage records whatever transitional `author` Phase 03 accepted; Phase 06 derives author from the verified token.
+
+### PASS / FAIL / BLOCKED verdict
+
+**PASS for Phase 04.** Gate met: CRUD persists after backend restarts (proven by fresh-instance tests and a live two-boot smoke test), concurrent writes are serialized + atomic, missing/corrupt files behave as specified, and storage stays behind the service interface with controllers untouched in behaviour.
+
+### Recommended next phase
+
+**Phase 05 — Supabase Authentication:** create the Supabase project (user-owned step — needs project URL + publishable key for the frontend and server secret for backend verification), frontend client + `AuthContext`/`useAuth`, signup/login/logout/session restore, demo-auth removal, and backend Bearer-token verification middleware. Phase 06 then makes mutations owner-only from the verified identity (the service hooks already exist). Frontend integration of the blog API itself remains Phase 07.

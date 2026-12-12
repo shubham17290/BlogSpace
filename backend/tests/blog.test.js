@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { createApp } from '../src/app.js';
-import { createBlogService, resetBlogStore } from '../src/services/blog.service.js';
+import { createBlogService } from '../src/services/blog.service.js';
+import { createFileStorage } from '../src/utils/fileStorage.js';
 import { slugify } from '../src/utils/slugify.js';
 
 const SAMPLE = {
@@ -151,17 +155,31 @@ describe('blog.service (in-memory store, Phase 03)', () => {
 describe('HTTP blog API', () => {
   let server;
   let base;
+  let blogService;
+  let tempDir;
 
   before(async () => {
-    const app = createApp({ frontendOrigins: ['http://localhost:5173'], nodeEnv: 'test' });
+    // Isolated temp-file storage: HTTP tests never touch backend/data/data.json.
+    tempDir = await mkdtemp(join(tmpdir(), 'blogspace-http-'));
+    blogService = createBlogService(createFileStorage(join(tempDir, 'data.json')));
+    const app = createApp({
+      blogService,
+      frontendOrigins: ['http://localhost:5173'],
+      nodeEnv: 'test',
+    });
     server = app.listen(0, '127.0.0.1');
     await new Promise((resolve) => server.once('listening', resolve));
     base = `http://127.0.0.1:${server.address().port}`;
   });
 
-  after(() => server.close());
+  after(async () => {
+    server.close();
+    await rm(tempDir, { recursive: true, force: true });
+  });
 
-  beforeEach(() => resetBlogStore());
+  beforeEach(async () => {
+    await blogService.reset();
+  });
 
   async function postBlog(payload) {
     return fetch(`${base}/api/blogs`, {

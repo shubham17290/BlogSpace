@@ -2,9 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { ApiError } from '../utils/ApiError.js';
 import { slugify } from '../utils/slugify.js';
 
-// Phase 03 blog service over an in-memory store. The async method
-// signatures are the storage seam: Phase 04 swaps the Map below for
-// fs/promises-backed data.json reads/writes without changing callers.
+// Blog service (Phases 03–04).
+//
+// Storage seam: the service keeps an in-memory index loaded once from a
+// storage adapter ({ readAll, writeAll }) and persists every mutation
+// through it. Production wiring passes the JSON file storage
+// (utils/fileStorage.js, backend/data/data.json); unit tests use the
+// in-memory adapter below. Controllers never touch storage directly.
 //
 // Author handling is transitional until Phase 05/06: callers may pass
 // author {id, name} (Phase 06 derives it from the verified token and
@@ -15,6 +19,16 @@ const ANONYMOUS_AUTHOR = { id: 'anonymous', name: 'Anonymous' };
 
 function cloneBlog(blog) {
   return { ...blog, author: { ...blog.author }, tags: [...blog.tags] };
+}
+
+function createMemoryStorage() {
+  let records = [];
+  return {
+    readAll: async () => records.map((blog) => cloneBlog(blog)),
+    writeAll: async (blogs) => {
+      records = blogs.map((blog) => cloneBlog(blog));
+    },
+  };
 }
 
 function cleanRequiredString(value, field) {
@@ -55,7 +69,55 @@ function normalizeAuthor(author) {
   throw new ApiError(400, 'author must be an object with id and name');
 }
 
-export function createBlogService(store = new Map()) {
+/** Keep only records that can be blogs; the rest are dropped on load. */
+function normalizeStoredBlog(record) {
+  if (!record || typeof record !== 'object') return null;
+  if (record.id == null || String(record.id) === '') return null;
+  if (typeof record.title !== 'string' || !record.title.trim()) return null;
+  if (typeof record.content !== 'string' || !record.content.trim()) return null;
+  if (!record.author || typeof record.author.name !== 'string') return null;
+
+  return {
+    ...record,
+    id: String(record.id),
+    slug: typeof record.slug === 'string' && record.slug ? record.slug : slugify(record.title),
+    author: {
+      id: record.author.id != null ? String(record.author.id) : `user-${slugify(record.author.name)}`,
+      name: record.author.name,
+    },
+    tags: Array.isArray(record.tags) ? record.tags.filter((tag) => typeof tag === 'string') : [],
+  };
+}
+
+export function createBlogService(storage = createMemoryStorage()) {
+  const store = new Map();
+  let loaded = false;
+  let loadingPromise = null;
+
+  async function ensureLoaded() {
+    if (loaded) return;
+    loadingPromise ??= (async () => {
+      const records = await storage.readAll();
+      for (const record of records) {
+        const blog = normalizeStoredBlog(record);
+        if (blog) store.set(blog.id, blog);
+      }
+      loaded = true;
+    })();
+    await loadingPromise;
+  }
+
+  /** Persist the current index; restore the snapshot if the write fails. */
+  async function persistOrRollback(snapshot) {
+    try {
+      await storage.writeAll([...store.values()].map(cloneBlog));
+    } catch (err) {
+      store.clear();
+      for (const [id, blog] of snapshot) store.set(id, blog);
+      throw err;
+    }
+  }
+
   function uniqueSlug(baseSlug, excludeId = null) {
     let candidate = baseSlug;
     let counter = 2;
@@ -81,6 +143,7 @@ export function createBlogService(store = new Map()) {
   return {
     /** All blogs in insertion order, with optional search/category filters. */
     async list({ search, category } = {}) {
+      await ensureLoaded();
       let blogs = [...store.values()];
 
       const categoryNeedle = typeof category === 'string' ? category.trim().toLowerCase() : '';
@@ -102,10 +165,12 @@ export function createBlogService(store = new Map()) {
     },
 
     async getById(id) {
+      await ensureLoaded();
       return cloneBlog(findOrThrow(id));
     },
 
     async create(input = {}) {
+      await ensureLoaded();
       const title = cleanRequiredString(input.title, 'title');
       const content = cleanRequiredString(input.content, 'content');
       const category = cleanRequiredString(input.category, 'category');
@@ -135,7 +200,9 @@ export function createBlogService(store = new Map()) {
         updatedAt: now,
       };
 
+      const snapshot = new Map(store);
       store.set(blog.id, blog);
+      await persistOrRollback(snapshot);
       return cloneBlog(blog);
     },
 
@@ -145,6 +212,7 @@ export function createBlogService(store = new Map()) {
      * (uniquely) when the title changes.
      */
     async update(id, changes = {}, userId = null) {
+      await ensureLoaded();
       const existing = findOrThrow(id);
       assertOwnership(existing, userId);
 
@@ -169,26 +237,29 @@ export function createBlogService(store = new Map()) {
       if (has('tags')) next.tags = cleanTags(changes.tags);
 
       next.updatedAt = new Date().toISOString();
+      const snapshot = new Map(store);
       store.set(existing.id, next);
+      await persistOrRollback(snapshot);
       return cloneBlog(next);
     },
 
     async remove(id, userId = null) {
+      await ensureLoaded();
       const existing = findOrThrow(id);
       assertOwnership(existing, userId);
+
+      const snapshot = new Map(store);
       store.delete(existing.id);
+      await persistOrRollback(snapshot);
       return { id: existing.id };
     },
 
-    reset() {
+    /** Test/maintenance helper: clear memory and persist the empty dataset. */
+    async reset() {
       store.clear();
+      loaded = true;
+      loadingPromise = null;
+      await storage.writeAll([]);
     },
   };
-}
-
-/** Shared instance used by the HTTP controllers. */
-export const blogService = createBlogService();
-
-export function resetBlogStore() {
-  blogService.reset();
 }
