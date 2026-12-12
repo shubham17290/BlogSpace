@@ -4,8 +4,9 @@ import { sendSuccess } from '../utils/apiResponse.js';
 // business rules and 404/403 decisions live in the service; thrown
 // ApiErrors are forwarded by Express 5 to the centralized error handler.
 // The service instance is injected by createApp (app.locals.blogService)
-// so tests can bind a temp-file store. `req.user` is populated by auth
-// middleware from Phase 05; until then mutations pass null.
+// so tests can bind a temp-file store. Phase 06: mutations run behind
+// requireAuth, so `req.user` is the verified identity — the blog author
+// is ALWAYS derived from it; any client-supplied author is ignored.
 
 function queryString(value) {
   return typeof value === 'string' ? value : '';
@@ -25,7 +26,11 @@ export async function getBlog(req, res) {
 }
 
 export async function createBlog(req, res) {
-  const blog = await req.app.locals.blogService.create(req.body ?? {});
+  const { author: _ignoredAuthor, ...input } = req.body ?? {};
+  const blog = await req.app.locals.blogService.create({
+    ...input,
+    author: { id: req.user.id, name: req.user.name },
+  });
   sendSuccess(res, { statusCode: 201, message: 'Blog created successfully', data: blog });
 }
 

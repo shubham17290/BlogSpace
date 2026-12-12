@@ -166,6 +166,16 @@ describe('HTTP blog API', () => {
       blogService,
       frontendOrigins: ['http://localhost:5173'],
       nodeEnv: 'test',
+      // Phase 06: mutations require a verified token; this fake verifier
+      // maps 'test-token' to SAMPLE's author (user-1).
+      authVerifier: async (token) => {
+        if (token !== 'test-token') {
+          const err = new Error('Invalid or expired token');
+          err.statusCode = 401;
+          throw err;
+        }
+        return { id: 'user-1', email: 'ada@example.com', name: 'Ada Lovelace' };
+      },
     });
     server = app.listen(0, '127.0.0.1');
     await new Promise((resolve) => server.once('listening', resolve));
@@ -181,10 +191,12 @@ describe('HTTP blog API', () => {
     await blogService.reset();
   });
 
+  const AUTH = { Authorization: 'Bearer test-token' };
+
   async function postBlog(payload) {
     return fetch(`${base}/api/blogs`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...AUTH, 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
   }
@@ -251,7 +263,7 @@ describe('HTTP blog API', () => {
 
     const res = await fetch(`${base}/api/blogs/${created.id}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...AUTH, 'Content-Type': 'application/json' },
       body: JSON.stringify({ title: 'Learning Express Deeply' }),
     });
     assert.equal(res.status, 200);
@@ -267,14 +279,14 @@ describe('HTTP blog API', () => {
 
     const blankRes = await fetch(`${base}/api/blogs/${created.id}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...AUTH, 'Content-Type': 'application/json' },
       body: JSON.stringify({ title: '   ' }),
     });
     assert.equal(blankRes.status, 400);
 
     const missingRes = await fetch(`${base}/api/blogs/no-such-id`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...AUTH, 'Content-Type': 'application/json' },
       body: JSON.stringify({ title: 'New Title' }),
     });
     assert.equal(missingRes.status, 404);
@@ -284,7 +296,7 @@ describe('HTTP blog API', () => {
     const created = (await (await postBlog(SAMPLE)).json()).data;
     const other = (await (await postBlog({ ...SAMPLE, title: 'Second Post' })).json()).data;
 
-    const res = await fetch(`${base}/api/blogs/${created.id}`, { method: 'DELETE' });
+    const res = await fetch(`${base}/api/blogs/${created.id}`, { method: 'DELETE', headers: AUTH });
     assert.equal(res.status, 200);
     const body = await res.json();
     assert.equal(body.message, 'Blog deleted successfully');
@@ -293,6 +305,6 @@ describe('HTTP blog API', () => {
     assert.equal((await fetch(`${base}/api/blogs/${created.id}`)).status, 404);
     assert.equal((await fetch(`${base}/api/blogs/${other.id}`)).status, 200);
 
-    assert.equal((await fetch(`${base}/api/blogs/no-such-id`, { method: 'DELETE' })).status, 404);
+    assert.equal((await fetch(`${base}/api/blogs/no-such-id`, { method: 'DELETE', headers: AUTH })).status, 404);
   });
 });

@@ -2,7 +2,7 @@
 
 A full-stack blogging app built phase by phase: **React + Vite** frontend, **Node.js + Express** REST API with JSON-file storage, and **Supabase Auth** (JWT verified on the backend).
 
-> **Current status: Phase 05 code complete — live signup BLOCKED by the Supabase project's email rate limit** (full auth implemented + automated tests pass; a live successful signup/session awaits the provider quota/dashboard fix — see `docs/IMPLEMENTATION_REPORT.md`). Backend blog CRUD persists to `backend/data/data.json`; frontend blogs still use mock/local data until Phase 07. See `docs/API_DOCUMENTATION.md`.
+> **Current status: Phase 06 complete** — Supabase authentication (Phase 05 code; live signup still blocked by the project's email rate limit) plus protected blog mutations: verified-token required for create/edit/delete, author derived from the token, owner-only edit/delete (401/403), public reads (Phase 06). Backend CRUD persists to `backend/data/data.json` (70 backend tests pass); frontend blogs still use mock/local data until Phase 07 integration. See `docs/IMPLEMENTATION_REPORT.md` and `docs/API_DOCUMENTATION.md`.
 
 ## Run
 
@@ -30,7 +30,7 @@ Copy `backend/.env.example` to `backend/.env` to override `PORT` / `FRONTEND_URL
 npm test           # frontend: blog utilities + seed data shape (node:test, no extra deps)
 npm run lint       # oxlint (frontend root and backend/src both clean)
 npm run build      # frontend production build
-cd backend && npm test   # backend unit + HTTP integration + storage + auth tests (63 tests)
+cd backend && npm test   # backend unit + HTTP + storage + auth/authorization tests (70 tests)
 ```
 
 ## Features (Phase 01)
@@ -104,7 +104,7 @@ backend/
 │   ├── middleware/auth.middleware.js    (requireAuth factory — Bearer verification)
 │   ├── middleware/validate.middleware.js
 │   ├── routes/health.routes.js  (GET /api/health)
-│   ├── routes/blog.routes.js    (GET/POST /api/blogs, GET/PUT/DELETE /api/blogs/:id)
+│   ├── routes/blog.routes.js    (public GETs; POST/PUT/DELETE behind requireAuth)
 │   ├── routes/user.routes.js    (GET /api/users/me, protected)
 │   ├── services/blog.service.js (CRUD, slugs, search/filter; storage-backed)
 │   ├── utils/apiResponse.js     ({success, message, data} envelope)
@@ -116,6 +116,7 @@ backend/
 ├── tests/blog.test.js           (blog service + HTTP CRUD checks)
 ├── tests/storage.test.js        (file storage, restart persistence, concurrency)
 ├── tests/auth.test.js           (token verification, requireAuth, /users/me)
+├── tests/authorization.test.js  (protected mutations, ownership, author spoofing)
 ├── data/data.json               ({ "blogs": [...] } — backend-only, never served to the frontend)
 ├── .env.example
 └── package.json
@@ -142,7 +143,7 @@ Copy `.env.example` to `.env` when later phases need it. Real `.env` files are g
 | 03 | REST API CRUD | ✅ Done (in-memory; persistence Phase 04) |
 | 04 | JSON file storage (`fs/promises`) | ✅ Done |
 | 05 | Supabase authentication | ⚠️ Code + tests done; live signup blocked (email rate limit) |
-| 06 | Authorization & protected CRUD | Planned |
+| 06 | Authorization & protected CRUD | ✅ Done (valid-token live check pending rate-limit unblock) |
 | 07 | Frontend ↔ backend integration | Planned |
 | 08 | Testing & QA | Planned (unit + browser checks already run per phase) |
 | 09 | Deployment & documentation | Planned |

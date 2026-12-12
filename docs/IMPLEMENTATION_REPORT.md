@@ -469,3 +469,79 @@ MCP: list_projects / get_project_url / get_publishable_keys (user-selected proje
 ### Recommended next phase
 
 First **unblock + live-verify Phase 05** (dashboard auth/SMTP check, then browser signup → login → reload persistence → logout → backend `/users/me` with the real token). Then **Phase 06 — Authorization**: mount `requireAuth` on blog mutations, derive `author` solely from `req.user` (ignore body author), keep service-level 403 ownership (now fed real ids), and test 401/403 behaviour end-to-end.
+
+---
+
+## Phase 06 — Authorization and Protected CRUD
+
+**Verdict: PASS (automated + live rejection checks); live valid-token ownership check still pending the Phase 05 email rate-limit unblock.** All mutation endpoints now require a verified Supabase token and enforce ownership from that trusted identity. Implemented at the user's direction to proceed despite the Phase 05 live-signup blocker; valid-token paths are proven with an injected verifier (real account signup remains impossible until the project email quota resets — see Phase 05).
+
+### Phase objective
+
+Restrict blog creation to authenticated users, editing/deletion to owners, keep reads public, return proper 401/403s, derive authorship only from the verified token — the frontend must not be the security boundary.
+
+### Files created
+
+- `backend/tests/authorization.test.js` — 7 checks: public reads open; POST anon/bogus → 401 (+ creates nothing); POST spoofed body author ignored (author = verified user); PUT anon 401 / other-user 403 (hijack doesn't land) / owner 200; DELETE anon 401 / other 403 / owner 200; unconfigured auth → mutations 503 while reads stay public
+
+### Files modified
+
+- `backend/src/routes/blog.routes.js` — now `createBlogRouter(requireAuth)` factory: `GET` routes public; `POST /` (after requireAuth, field validation), `PUT /:id`, `DELETE /:id` protected
+- `backend/src/controllers/blog.controller.js` — `createBlog` derives `author` solely from `req.user` and discards any body `author`; update/delete pass the verified `req.user.id` to the service ownership checks (Phase 03, now mandatory)
+- `backend/src/app.js` — single `requireAuth` instance (from the configured/injected verifier) mounts both blog mutations and `/api/users`
+- `backend/tests/blog.test.js` — HTTP suite now injects a fake verifier (`test-token` → user-1) and sends `Authorization: Bearer …` on mutations (reads unchanged, still token-free)
+- `backend/package.json` — test script adds `authorization.test.js` (70 backend tests total)
+- `docs/API_DOCUMENTATION.md` — mutations documented as protected/implemented; transitional section replaced with Phase 06 behaviour
+- `docs/ARCHITECTURE.md`, `docs/PROJECT_PLAN.md`, `README.md` — Phase 06 status/decisions
+
+No frontend changes: the frontend still uses local mock blogs; sending Bearer tokens from an API client is Phase 07 integration work. The Phase 05 live blocker is unchanged.
+
+### Features implemented
+
+| Operation | Behaviour |
+|---|---|
+| `GET /api/blogs`, `GET /api/blogs/:id` | Public (no token needed), unchanged |
+| `POST /api/blogs` | Verified token required (401 missing/invalid, 503 unconfigured); author forced to `{id, name}` from `req.user`; body author ignored |
+| `PUT /api/blogs/:id` | Token required; service ownership → `403 "You do not own this blog"` for non-owners; owner succeeds; immutable fields still protected |
+| `DELETE /api/blogs/:id` | Token required; non-owner → 403 (blog intact); owner succeeds |
+
+### Technical decisions
+
+- **Verification before validation on POST** (requireAuth → validateFields): unauthenticated requests get 401 even with invalid bodies — auth surface first.
+- **Author override at the controller edge:** stripping body `author` and injecting the verified identity keeps the service signature unchanged and makes spoofing structurally impossible through HTTP.
+- **Same injected verifier for users + blogs:** one `requireAuth` instance per app; tests swap the verifier, production uses `auth.getUser`.
+
+### Commands executed
+
+```text
+node --test tests/authorization.test.js (backend)  → RED first (201/200/spoofed author), then GREEN
+npm test (backend, all 5 suites)                   → 70 pass
+node <live smoke: spawn server.js + real backend/.env, temp DATA_FILE_PATH>
+```
+
+### Tests executed and results
+
+| Check | Result |
+|---|---|
+| New `authorization.test.js` (7) incl. spoofed-author and hijack-doesn't-land assertions | **7 pass** (public-reads test also passed pre-implementation, as existing behaviour) |
+| Full backend suite (regression) | **70/70 pass** |
+| Live smoke (real server config): `GET /api/blogs` 200 `[]`; `GET /api/blogs/unknown-id` 404 public; `POST` no token → 401, bogus token → 401 (real Auth server); `PUT`/`DELETE` no token → 401 | **All as expected** |
+| Frontend regression + lint + build | Re-run at commit (no frontend changes this phase) |
+
+### Issues encountered and fixed
+
+- **Test harness hang:** the first authorization run's process didn't exit (misused `t.after` inside the `before` hook closed the suite server early, failing all tests spuriously and leaking the handle). Killed the hung run, rewrote the harness to explicit `close()` + suite-level `after()` (the pattern used by the other suites), re-ran a clean red (6 protection failures for the right reasons, public reads passing), then implemented to green.
+
+### Remaining issues / limitations
+
+- **Live valid-token verification pending:** owner-success paths are proven with the injected verifier; a real-token create/edit/delete cycle still awaits the Phase 05 email rate-limit unblock (dashboard SMTP/quota). Anonymous/bogus rejection is live-proven.
+- Frontend still performs CRUD locally (mock data) — Bearer-token API calls arrive with Phase 07 integration; until then the UI's ownership checks remain cosmetic (backend is the boundary, as designed).
+- Previously created pre-auth blogs in `data.json` (transitional body authors, e.g. `anonymous`) have no matching token user and thus become non-editable/deletable via API — correct secure default; the committed dataset starts empty.
+
+### PASS / FAIL / BLOCKED verdict
+
+**PASS for Phase 06 (automated + live rejection), with the Phase 05 live-valid-token caveat carried over.** Every protected endpoint verifies the token; ownership derives from the verified Supabase id; spoofed authors are ignored; 401/403 semantics verified end-to-end in tests and anonymous/bogus paths verified live.
+
+### Recommended next phase
+
+**Phase 07 — Frontend/Backend Integration:** replace mock/localStorage blogs with API calls (centralized `services/api` client sending the Supabase session Bearer token, services for CRUD, loading/error/success states, 401 session-expiry handling, duplicate-submit guards already partly present). Prerequisite available in parallel: unblock live Supabase signup (Phase 05 note) so the integrated login→create flow can be verified with a real account.

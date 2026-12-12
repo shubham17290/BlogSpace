@@ -1,6 +1,6 @@
 # BlogSpace Architecture
 
-## Current state (end of Phase 05 — code complete, live signup blocked)
+## Current state (end of Phase 06 — mutations protected; live valid-token check pending Phase 05 unblock)
 
 ```
 ┌─────────────────────────────────────────────────────────┐
@@ -73,6 +73,7 @@ backend/
 | 9 | Phase 03 service is async over an in-memory Map; `author` from body, ownership optional until auth | Strict phase order: storage is Phase 04, identity is Phase 05/06. Async service signatures + `assertOwnership(userId)` make both swaps mechanical; client-supplied author is transitional and never trusted for authorization. |
 | 10 | File storage: load-once index + write-through persistence, rollback on write failure | Reads stay fast and consistent in-process; every mutation persists the full dataset through a serialized queue with temp-file + atomic rename, and a failed write rolls the index back to its pre-mutation snapshot. Trade-off: external edits to `data.json` while the server runs are overwritten by the next mutation (single-process learning app; the file is backend-only by design). |
 | 11 | Backend token verification via `auth.getUser(token)`; publishable key accepted server-side when no secret key is configured | `getUser` always makes a network call to the Auth server and returns the trusted user (vs. trusting local session/JWT contents). `loadConfig` prefers `SUPABASE_SECRET_KEY` when set; the publishable fallback keeps verification working without ever exposing a secret in frontend files. Verifier/middleware are factory-injected so tests never need the network. |
+| 12 | Phase 06: requireAuth on mutations (reads public); author forced from `req.user`, body author stripped | Verification runs before validation (401 beats 400 for anon callers); deriving authorship at the controller edge from the verified identity makes spoofing structurally impossible over HTTP. Service ownership (403) receives the real token user id. Pre-auth transitional blogs (e.g. `anonymous`) become API-non-editable — the secure default. |
 
 ## Security invariants (all phases)
 

@@ -4,7 +4,7 @@ import { loadConfig } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware.js';
 import { verifySupabaseToken } from './config/supabase.js';
 import { createRequireAuth } from './middleware/auth.middleware.js';
-import blogRoutes from './routes/blog.routes.js';
+import { createBlogRouter } from './routes/blog.routes.js';
 import healthRoutes from './routes/health.routes.js';
 import { createUserRouter } from './routes/user.routes.js';
 import { createBlogService } from './services/blog.service.js';
@@ -15,9 +15,9 @@ import { createFileStorage } from './utils/fileStorage.js';
  * ephemeral port. `overrides` replaces config fields (e.g. in tests).
  *
  * Phase 05 mounts /api/users behind token verification; Phase 06
- * additionally protects blog mutations with the same middleware.
- * Tests inject `authVerifier` (or null for "unconfigured") instead of
- * calling the real Supabase Auth server.
+ * additionally protects blog mutations with the same middleware
+ * (reads stay public). Tests inject `authVerifier` (or null for
+ * "unconfigured") instead of calling the real Supabase Auth server.
  */
 export function createApp(overrides = {}) {
   const config = { ...loadConfig(), ...overrides };
@@ -40,9 +40,11 @@ export function createApp(overrides = {}) {
     ? overrides.authVerifier
     : (token) => verifySupabaseToken(token);
 
+  const requireAuth = createRequireAuth(verifyToken);
+
   app.use('/api/health', healthRoutes);
-  app.use('/api/blogs', blogRoutes);
-  app.use('/api/users', createUserRouter(createRequireAuth(verifyToken)));
+  app.use('/api/blogs', createBlogRouter(requireAuth));
+  app.use('/api/users', createUserRouter(requireAuth));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
