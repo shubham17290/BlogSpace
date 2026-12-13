@@ -5,6 +5,17 @@ All notable changes to BlogSpace are documented here. Versions follow
 share one version line (`vX.Y.Z` git tags); the backend package (`backend/`)
 carries its own minor version.
 
+## [1.2.1] — 2026-12-13
+
+### Fixed
+
+- Unified the browser favicon with the header logo: the old purple
+  lightning-bolt `favicon.svg` replaced by the exact brand mark (orange
+  rounded square `#9a3412` + white Lucide Feather glyph, same paths as the
+  header). Added multi-size `favicon.ico` (16/32/48) and a full-bleed
+  `apple-touch-icon.png` (180×180); `index.html` now declares all three.
+  Header logo itself unchanged.
+
 ## [1.2.0] — 2026-12-12
 
 Google sign-in (OAuth) alongside email/password.
