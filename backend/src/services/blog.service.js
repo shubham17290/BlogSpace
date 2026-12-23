@@ -86,6 +86,10 @@ function normalizeStoredBlog(record) {
       name: record.author.name,
     },
     tags: Array.isArray(record.tags) ? record.tags.filter((tag) => typeof tag === 'string') : [],
+    // Optional display fields: default them so legacy rows stored before
+    // these fields existed can never crash list filtering/search below.
+    category: typeof record.category === 'string' ? record.category : '',
+    excerpt: typeof record.excerpt === 'string' ? record.excerpt : '',
   };
 }
 
@@ -108,10 +112,15 @@ export function createBlogService(storage = createMemoryStorage()) {
     for (const [id, blog] of next) store.set(id, blog);
   }
 
-  /** Persist the current index; restore the snapshot if the write fails. */
+  /**
+   * Persist the current index; restore the snapshot if the write fails.
+   * The snapshot's ids are forwarded so storage adapters (Supabase) delete
+   * only rows this instance actually replaced — rows another serverless
+   * instance wrote concurrently are not in the snapshot and survive.
+   */
   async function persistOrRollback(snapshot) {
     try {
-      await storage.writeAll([...store.values()].map(cloneBlog));
+      await storage.writeAll([...store.values()].map(cloneBlog), [...snapshot.keys()]);
     } catch (err) {
       store.clear();
       for (const [id, blog] of snapshot) store.set(id, blog);

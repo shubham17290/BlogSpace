@@ -31,6 +31,13 @@ function storageError(error) {
   return new ApiError(500, `Blog storage (Supabase) failed: ${error?.message ?? 'unknown error'}`);
 }
 
+/** True when a failed operation died on an expired/invalid access token. */
+function isTokenExpiredError(error) {
+  if (error?.code === 'PGRST301') return true;
+  const text = String(error?.message ?? '');
+  return /jwt\s+(expired|invalid)|expired\s+jwt|invalid\s+claim|jwts?\.expired/i.test(text);
+}
+
 export function createSupabaseStorage({ supabaseUrl, supabaseKey, client, storageEmail, storagePassword } = {}) {
   const resolvedClient =
     client ??
@@ -71,37 +78,76 @@ export function createSupabaseStorage({ supabaseUrl, supabaseKey, client, storag
 
   const table = () => resolvedClient.from(BLOGS_TABLE);
 
-  async function readAll() {
-    await ensureSignedIn();
-    const { data, error } = await table()
-      .select('id, data')
-      .order('created_at', { ascending: true });
-    if (error) throw storageError(error);
-    return (data ?? []).map(rowToBlog).filter((blog) => blog != null);
+  /**
+   * Run a storage operation, recovering from an expired storage-account
+   * session. Supabase access tokens last ~1 hour; without this, every
+   * operation on a warm instance fails after the first hour. Forces a
+   * fresh sign-in and retries the operation exactly once.
+   */
+  async function withSessionRetry(operation) {
+    try {
+      return await operation();
+    } catch (error) {
+      if (!hasStorageCredentials || !signInPromise || !isTokenExpiredError(error)) throw error;
+      signInPromise = null;
+      await ensureSignedIn();
+      return operation();
+    }
   }
 
-  async function writeAll(blogs) {
-    await ensureSignedIn();
-    const rows = blogs.map(blogToRow);
-
-    if (rows.length === 0) {
-      const { error } = await table().delete().neq('id', '');
+  async function readAll() {
+    return withSessionRetry(async () => {
+      const { data, error } = await table()
+        .select('id, data')
+        .order('created_at', { ascending: true });
       if (error) throw storageError(error);
-      return;
-    }
+      return (data ?? []).map(rowToBlog).filter((blog) => blog != null);
+    });
+  }
 
-    const { error: upsertError } = await table().upsert(rows, { onConflict: 'id' });
-    if (upsertError) throw storageError(upsertError);
+  /**
+   * Replace the dataset with `blogs`.
+   *
+   * `previousIds` (optional) is the set of ids the caller had loaded before
+   * mutating. When provided, only rows in that set are deleted as stale —
+   * rows written concurrently by another serverless instance are not in the
+   * caller's snapshot, so they can never be wiped here (data-loss guard).
+   * Without it, the previous list-the-table behavior is kept.
+   */
+  async function writeAll(blogs, previousIds = null) {
+    return withSessionRetry(async () => {
+      const rows = blogs.map(blogToRow);
 
-    // Remove rows that are no longer in the dataset (deletes/updates).
-    const { data: existing, error: listError } = await table().select('id');
-    if (listError) throw storageError(listError);
-    const keep = new Set(rows.map((row) => row.id));
-    const stale = (existing ?? []).map((row) => row.id).filter((id) => !keep.has(id));
-    if (stale.length > 0) {
-      const { error: deleteError } = await table().delete().in('id', stale);
-      if (deleteError) throw storageError(deleteError);
-    }
+      if (rows.length === 0) {
+        if (Array.isArray(previousIds) && previousIds.length > 0) {
+          const { error } = await table().delete().in('id', previousIds.map(String));
+          if (error) throw storageError(error);
+          return;
+        }
+        const { error } = await table().delete().neq('id', '');
+        if (error) throw storageError(error);
+        return;
+      }
+
+      const { error: upsertError } = await table().upsert(rows, { onConflict: 'id' });
+      if (upsertError) throw storageError(upsertError);
+
+      // Remove rows that are no longer in the dataset (deletes/updates).
+      let stale;
+      if (Array.isArray(previousIds)) {
+        const keep = new Set(rows.map((row) => row.id));
+        stale = previousIds.map(String).filter((id) => !keep.has(id));
+      } else {
+        const { data: existing, error: listError } = await table().select('id');
+        if (listError) throw storageError(listError);
+        const keep = new Set(rows.map((row) => row.id));
+        stale = (existing ?? []).map((row) => row.id).filter((id) => !keep.has(id));
+      }
+      if (stale.length > 0) {
+        const { error: deleteError } = await table().delete().in('id', stale);
+        if (deleteError) throw storageError(deleteError);
+      }
+    });
   }
 
   return { table: BLOGS_TABLE, readAll, writeAll };
