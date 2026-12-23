@@ -2,7 +2,7 @@
 
 A full-stack blogging app built phase by phase: **React + Vite** frontend, **Node.js + Express** REST API (JSON-file storage locally, **Supabase Postgres** in production), and **Supabase Auth** (JWT verified on the backend).
 
-> **Current status: v1.1.0 — fully live** 🎉 **Frontend:** https://blogspace-rouge.vercel.app · **API:** https://blogspace-api.vercel.app/api (Vercel Serverless + Supabase Postgres storage). Create/read/delete verified end-to-end in production. Backend 90 tests + frontend 34 tests pass. See `CHANGELOG.md` for release notes and `docs/IMPLEMENTATION_REPORT.md` for phase history.
+> **Current status: v1.1.0 — fully live** 🎉 **Frontend:** https://blogspace-rouge.vercel.app · **API:** https://blogspace-api.vercel.app/api (Vercel Serverless + Supabase Postgres storage). Create/read/delete verified end-to-end in production. Backend 91 tests + frontend 34 tests pass. See `CHANGELOG.md` for release notes and `docs/IMPLEMENTATION_REPORT.md` for phase history.
 
 ## Run
 
@@ -32,7 +32,7 @@ Copy `backend/.env.example` to `backend/.env` to override `PORT` / `FRONTEND_URL
 npm test           # frontend: blog utilities + Supabase client mapping + API service + theme (34 tests)
 npm run lint       # oxlint (frontend root and backend/src both clean)
 npm run build      # frontend production build
-cd backend && npm test   # backend: unit + HTTP + storage (file + Supabase) + auth/authorization + QA-gap/shutdown tests (91 tests, 1 Windows-skipped)
+cd backend && npm test   # backend: unit + HTTP + storage (file + Supabase) + auth/authorization + QA-gap/shutdown tests (91 tests)
 ```
 
 ## Features (Phase 01)
