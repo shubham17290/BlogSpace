@@ -5,6 +5,23 @@ All notable changes to BlogSpace are documented here. Versions follow
 share one version line (`vX.Y.Z` git tags); the backend package (`backend/`)
 carries its own minor version.
 
+## [Unreleased]
+
+### Fixed (backend 0.3.1)
+
+- Cross-instance data loss in Supabase storage: `writeAll` listed the whole
+  table and deleted every row it did not recognize, so a concurrent write
+  from another serverless instance could be wiped mid-operation. The blog
+  service now passes its pre-mutation snapshot ids and stale-row deletion is
+  scoped to rows this instance actually replaced.
+- Expired storage-account session on warm serverless instances: the Supabase
+  access token expires after ~1 hour and the sign-in was cached forever, so
+  every read/write failed with a 500 afterwards. Storage operations now
+  detect the expired-JWT error, re-sign in and retry once.
+- Legacy blog rows missing optional `category`/`excerpt` fields crashed
+  list filtering/search (`toLowerCase` on undefined); they are now
+  normalized to empty strings on load.
+
 ## [1.2.1] — 2026-12-13
 
 ### Fixed
@@ -28,7 +45,6 @@ Google sign-in (OAuth) alongside email/password.
 - Seeded four starter articles in production (BlogSpace Team)
 
 ## [1.1.0] — 2026-12-12
-
 Theme system + fully live production deployment (frontend **and** backend).
 
 ### Added
